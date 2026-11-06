@@ -104,14 +104,12 @@ class BuildPharCommand extends Command
 
         // 需要混淆的目录
         $obfuscate_dirs =  Config::instance()->get('app.phar.obfuscate_dirs', []);
-        // 修正路径
+        // 修正路径，统一分割符并去除尾部分割符
         $exclude_dirs = array_map(function ($dir) {
-            // 将目录分割符号\,/统一修改为 DIRECTORY_SEPARATOR
-            return str_replace(['\\', '/'], DIRECTORY_SEPARATOR, $dir);
+            return rtrim(str_replace(['\\', '/'], DIRECTORY_SEPARATOR, $dir), DIRECTORY_SEPARATOR);
         }, $exclude_dirs);
         $obfuscate_dirs = array_map(function ($dir) {
-            // 将目录分割符号\,/统一修改为 DIRECTORY_SEPARATOR
-            return str_replace(['\\', '/'], DIRECTORY_SEPARATOR, $dir);
+            return rtrim(str_replace(['\\', '/'], DIRECTORY_SEPARATOR, $dir), DIRECTORY_SEPARATOR);
         }, $obfuscate_dirs);
 
         // 遍历源码目录，处理并添加文件
@@ -120,7 +118,7 @@ class BuildPharCommand extends Command
         $iterator = new RecursiveIteratorIterator($directory, RecursiveIteratorIterator::SELF_FIRST);
         /** @var RecursiveDirectoryIterator $iterator */
         foreach ($iterator as $item) {
-            $relativePath = $iterator->getSubPathname();
+            $relativePath = str_replace(['\\', '/'], DIRECTORY_SEPARATOR, $iterator->getSubPathname());
             $relativePath2 = str_replace(['\\', '/'], '/', $relativePath);
             $fileName = $item->getFilename();
             $pathName = $item->getPathname();
@@ -131,9 +129,9 @@ class BuildPharCommand extends Command
             if (in_array($relativePath, $exclude_filePaths)) {
                 continue;
             }
-            // 判断是否在排除文件或目录中
+            // 判断是否在排除文件或目录中，仅匹配目录完整层级，避免误伤同类前缀命名的目录
             foreach ($exclude_dirs as $pattern) {
-                if (strpos($relativePath, $pattern) === 0) {
+                if (strpos($relativePath, $pattern . DIRECTORY_SEPARATOR) === 0) {
                     continue 2;
                 }
             }
@@ -156,7 +154,7 @@ class BuildPharCommand extends Command
                 // 混淆文件目录，混淆处理
                 $isObfuscate = false;
                 foreach ($obfuscate_dirs as $pattern) {
-                    if (strpos($relativePath, $pattern) === 0) {
+                    if (strpos($relativePath, $pattern . DIRECTORY_SEPARATOR) === 0) {
                         // 混淆处理
                         $code = $minifier->file($pathName, true);
                         $phar->addFromString($relativePath, $code);

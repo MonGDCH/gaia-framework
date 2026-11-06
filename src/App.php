@@ -124,7 +124,7 @@ class App
         // 存储主进程状态信息的文件，运行 status 指令后，内容会写入该文件
         Worker::$statusFile = $fileDir . ($config['status_file'] ?? 'gaia.status');
         // workerman事件循环使用对象，默认 \Workerman\Events\Select。一般不需要修改，空则可以
-        Worker::$eventLoopClass = $config['event_loop'] ?? '';
+        Worker::$eventLoopClass = $config['event_loop_class'] ?? '';
         // 发送停止命令后，多少秒内程序没有停止，则强制停止
         Worker::$stopTimeout = $config['stop_timeout'] ?? 2;
         // 重置opcache缓存

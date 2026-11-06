@@ -151,8 +151,8 @@ TPL;
     /**
      * 执行指令
      *
-     * @param  Input  $in  输入实例
-     * @param  Output $out 输出实例
+     * @param  Input  $input  输入实例
+     * @param  Output $output 输出实例
      * @return mixed
      */
     public function execute(Input $input, Output $output)
@@ -165,7 +165,7 @@ TPL;
             $path = BIN_PATH . DIRECTORY_SEPARATOR . $name . '.php';
             if (file_exists($path)) {
                 $output->write("{$name} process start file exists!");
-                return;
+                continue;
             }
             $content = sprintf($this->bin_tpl, $name, $className, $now, $className, $name, $className);
             $save = File::createFile($content, $path, false);

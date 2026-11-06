@@ -79,7 +79,6 @@ class Gaia
     /**
      * 加载进程，运行程序
      *
-     * @see 该方法已废弃，启动进程请使用bin目录指定启动的进程进行操作
      * @param string $path  进程加载文件路径
      * @param string $namespace 命名空间
      * @param boolean $monitor  是否启动监听进程
@@ -127,6 +126,7 @@ class Gaia
         // 加载进程
         $process_files = [];
         foreach ($process as $name => $className) {
+            /** @var string $className */
             if (!is_subclass_of($className, ProcessInterface::class)) {
                 throw new InvalidArgumentException('Process: ' . $className . ' must be subclass of ' . ProcessInterface::class);
             }
@@ -268,9 +268,9 @@ class Gaia
         if (method_exists($handler, 'onWorkerStart') && is_callable([$handler, 'onWorkerStart'])) {
             $handler->onWorkerStart($worker);
         }
-        // 进程关闭
+        // 绑定进程关闭回调
         if (method_exists($handler, 'onWorkerStop') && is_callable([$handler, 'onWorkerStop'])) {
-            $handler->onWorkerStop($worker);
+            $worker->onWorkerStop = [$handler, 'onWorkerStop'];
         }
     }
 

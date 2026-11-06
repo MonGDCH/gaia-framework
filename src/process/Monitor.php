@@ -65,10 +65,14 @@ class Monitor extends Process
         if (in_array('exec', $disable_functions, true)) {
             echo "\nMonitor file change turned off because exec() has been disabled by disable_functions setting in " . PHP_CONFIG_FILE_PATH . "/php.ini\n";
         }
+        // 扩展支持，linux环境的文件重载信号与内存监控依赖posix扩展
+        if (!OS::isWindows() && !function_exists('posix_kill')) {
+            echo "\nMonitor auto reload and memory check turned off because the posix extension is not loaded\n";
+        }
 
         $this->paths = Config::instance()->get('app.monitor.paths', []);
         $this->exts = Config::instance()->get('app.monitor.exts', []);
-        $this->lock = RUNTIME_PATH . '/gaia/' . App::name() . '_monitor.lock';
+        $this->lock = Config::instance()->get('app.monitor.lock', RUNTIME_PATH . '/gaia/' . App::name() . '_monitor.lock');
         // 重启扫描
         $this->resume();
     }
@@ -132,7 +136,7 @@ class Monitor extends Process
             });
         }
         // linux环境，监听系统内存
-        if (!OS::isWindows()) {
+        if (!OS::isWindows() && function_exists('posix_getppid')) {
             $memory_limit = $this->getMemoryLimit();
             Timer::add(60, [$this, 'checkMemory'], [$memory_limit]);
         }
@@ -189,20 +193,22 @@ class Monitor extends Process
             // 校验修改时间
             if ($last_mtime < $file->getMTime() && in_array($file->getExtension(), $this->exts, true)) {
                 $var = 0;
-                exec('"' . PHP_BINARY . '" -l ' . $file, $out, $var);
+                exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($file->getPathname()), $out, $var);
                 if ($var) {
                     $last_mtime = $file->getMTime();
                     continue;
                 }
                 $last_mtime = $file->getMTime();
-                echo $file . " update and reload\n";
+                echo $file->getPathname() . " update and reload\n";
                 // linux环境，向主进程发送SIGUSR1信号，重新加载程序
                 if (!OS::isWindows()) {
-                    posix_kill(posix_getppid(), SIGUSR1);
+                    if (function_exists('posix_kill') && function_exists('posix_getppid')) {
+                        posix_kill(posix_getppid(), SIGUSR1);
+                    }
+                    break;
                 } else {
                     return true;
                 }
-                break;
             }
         }
         if (!$too_many_files_check && $count > 1000) {
@@ -221,7 +227,7 @@ class Monitor extends Process
      */
     public function checkMemory(int $memory_limit)
     {
-        if (static::isPaused() || $memory_limit <= 0) {
+        if (static::isPaused() || $memory_limit <= 0 || !function_exists('posix_kill') || !function_exists('posix_getppid')) {
             return;
         }
         $ppid = posix_getppid();

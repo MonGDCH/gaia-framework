@@ -8,11 +8,11 @@
     "packages": [
         {
             "name": "mongdch/mon-console",
-            "version": "1.1.6",
+            "version": "1.1.8",
             "dist": {
                 "type": "zip",
-                "url": "https://mirrors.tencent.com/repository/composer/mongdch/mon-console/1.1.6/mongdch-mon-console-1.1.6.zip",
-                "reference": "5ae58ec768af68fcd8e3494d8fa6a6f4f26a203e",
+                "url": "https://mirrors.tencent.com/repository/composer/mongdch/mon-console/1.1.8/mongdch-mon-console-1.1.8.zip",
+                "reference": "36f982325a09de8375b1e1858d92c4345ae89aad",
                 "shasum": ""
             },
             "require": {
@@ -41,9 +41,9 @@
             ],
             "support": {
                 "issues": "https://github.com/MonGDCH/mon-console/issues",
-                "source": "https://github.com/MonGDCH/mon-console/tree/1.1.6"
+                "source": "https://github.com/MonGDCH/mon-console/tree/1.1.8"
             },
-            "time": "2025-12-11T03:26:43+00:00"
+            "time": "2026-11-06T01:59:50+00:00"
         },
         {
             "name": "mongdch/mon-env",
@@ -85,11 +85,11 @@
         },
         {
             "name": "mongdch/mon-log",
-            "version": "1.0.6",
+            "version": "1.0.7",
             "dist": {
                 "type": "zip",
-                "url": "https://mirrors.tencent.com/repository/composer/mongdch/mon-log/1.0.6/mongdch-mon-log-1.0.6.zip",
-                "reference": "8188d3cb8b41730e5510c26b7507bf4666e80930",
+                "url": "https://mirrors.tencent.com/repository/composer/mongdch/mon-log/1.0.7/mongdch-mon-log-1.0.7.zip",
+                "reference": "396b7538d119b5de57756381b4fa2c3abd766bd5",
                 "shasum": ""
             },
             "require": {
@@ -122,21 +122,21 @@
             ],
             "support": {
                 "issues": "https://github.com/MonGDCH/mon-log/issues",
-                "source": "https://github.com/MonGDCH/mon-log/tree/1.0.6"
+                "source": "https://github.com/MonGDCH/mon-log/tree/1.0.7"
             },
-            "time": "2025-06-14T09:39:31+00:00"
+            "time": "2026-08-31T00:42:38+00:00"
         },
         {
             "name": "mongdch/mon-util",
-            "version": "1.6.6",
+            "version": "1.6.11",
             "dist": {
                 "type": "zip",
-                "url": "https://mirrors.tencent.com/repository/composer/mongdch/mon-util/1.6.6/mongdch-mon-util-1.6.6.zip",
-                "reference": "d455ceeb3b1f959bf1f82d5c0cb7a5eb2948ad99",
+                "url": "https://mirrors.tencent.com/repository/composer/mongdch/mon-util/1.6.11/mongdch-mon-util-1.6.11.zip",
+                "reference": "6e3551625e78d409c6ffc3a4e929b42eefae156a",
                 "shasum": ""
             },
             "require": {
-                "php": ">=7.2.0",
+                "php": ">=8.0",
                 "psr/container": "^2.0.0"
             },
             "type": "library",
@@ -168,9 +168,9 @@
             ],
             "support": {
                 "issues": "https://github.com/MonGDCH/mon-util/issues",
-                "source": "https://github.com/MonGDCH/mon-util/tree/1.6.6"
+                "source": "https://github.com/MonGDCH/mon-util/tree/1.6.11"
             },
-            "time": "2025-12-31T02:04:59+00:00"
+            "time": "2026-10-14T08:19:18+00:00"
         },
         {
             "name": "psr/container",
@@ -265,15 +265,16 @@
         },
         {
             "name": "workerman/coroutine",
-            "version": "v1.1.4",
+            "version": "v1.1.7",
             "dist": {
                 "type": "zip",
-                "url": "https://mirrors.tencent.com/repository/composer/workerman/coroutine/v1.1.4/workerman-coroutine-v1.1.4.zip",
-                "reference": "b0bebfa9d41b992ad0a835ddf2ee8fa5d58eca44",
+                "url": "https://mirrors.tencent.com/repository/composer/workerman/coroutine/v1.1.7/workerman-coroutine-v1.1.7.zip",
+                "reference": "68a905d50f7ec1efcedc1ec317a75dcc3dea3f0f",
                 "shasum": ""
             },
             "require": {
-                "php": ">=8.1"
+                "php": ">=8.1",
+                "workerman/workerman": "^5.1"
             },
             "require-dev": {
                 "phpunit/phpunit": "^11.0",
@@ -292,17 +293,17 @@
             "description": "Workerman coroutine",
             "support": {
                 "issues": "https://github.com/workerman-php/coroutine/issues",
-                "source": "https://github.com/workerman-php/coroutine/tree/v1.1.4"
+                "source": "https://github.com/workerman-php/coroutine/tree/v1.1.7"
             },
-            "time": "2025-10-11T15:09:08+00:00"
+            "time": "2026-10-24T05:06:43+00:00"
         },
         {
             "name": "workerman/workerman",
-            "version": "v5.1.8",
+            "version": "v5.2.3",
             "dist": {
                 "type": "zip",
-                "url": "https://mirrors.tencent.com/repository/composer/workerman/workerman/v5.1.8/workerman-workerman-v5.1.8.zip",
-                "reference": "a314755259375fbeb6051e27171fcdb46e7ba2ca",
+                "url": "https://mirrors.tencent.com/repository/composer/workerman/workerman/v5.2.3/workerman-workerman-v5.2.3.zip",
+                "reference": "8fd5c148ff7dcd7bbc88621e1712eeb1f66b7f56",
                 "shasum": ""
             },
             "require": {
@@ -314,10 +315,10 @@
                 "ext-swow": "<v1.0.0"
             },
             "require-dev": {
-                "guzzlehttp/guzzle": "^7.0",
-                "mockery/mockery": "^1.6",
+                "guzzlehttp/guzzle": "^7.10",
+                "mockery/mockery": "^1.6.12",
                 "pestphp/pest": "^2.36 || ^3 || ^4",
-                "phpstan/phpstan": "2.1.x-dev"
+                "phpstan/phpstan": "^2.1"
             },
             "suggest": {
                 "ext-event": "For better performance. "
@@ -354,7 +355,7 @@
                 "source": "https://github.com/walkor/workerman",
                 "wiki": "https://www.workerman.net/doc/workerman/"
             },
-            "time": "2026-01-05T08:36:38+00:00"
+            "time": "2026-10-09T01:12:31+00:00"
         }
     ],
     "packages-dev": [],

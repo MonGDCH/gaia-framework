@@ -76,20 +76,20 @@ class BuildBinCommand extends Command
         $command = new BuildPharCommand();
         $command->execute($input, $output);
 
+        // 下载配置
+        $domain = config('app.phar.download_host', 'download.workerman.net');
+        $useSsl = (bool)config('app.phar.download_ssl', true);
+        $hash = strtolower((string)config('app.phar.download_hash', ''));
+
         // 下载 micro.sfx.zip
         if (!is_file($sfxFile) && !is_file($zipFile)) {
-            $domain = 'download.workerman.net';
             $output->write("\r\nDownloading PHP$version ...");
-            if (extension_loaded('openssl')) {
-                $context = stream_context_create([
-                    'ssl' => [
-                        'verify_peer' => false,
-                        'verify_peer_name' => false,
-                    ]
-                ]);
-                $client = stream_socket_client("ssl://$domain:443", $context);
-            } else {
-                $client = stream_socket_client("tcp://$domain:80");
+            // 建立连接
+            $scheme = ($useSsl && extension_loaded('openssl')) ? 'ssl' : 'tcp';
+            $port = $scheme === 'ssl' ? 443 : 80;
+            $client = @stream_socket_client("$scheme://$domain:$port", $errno, $errstr, 15);
+            if (!$client) {
+                return $output->error("Connect to $domain failed: [$errno] $errstr");
             }
 
             fwrite($client, "GET /php/$microZipFileName HTTP/1.1\r\nAccept: text/html\r\nHost: $domain\r\nUser-Agent: Gaia\r\n\r\n");
@@ -121,6 +121,11 @@ class BuildBinCommand extends Command
                 $lastPercent = $percent;
                 if ($bodyLength && $receiveLength >= $bodyLength) {
                     file_put_contents($zipFile, $bodyBuffer);
+                    // 下载内容hash校验，配置为空则不校验
+                    if ($hash !== '' && hash_file('sha256', $zipFile) !== $hash) {
+                        unlink($zipFile);
+                        return $output->error("Download $microZipFileName hash check failed");
+                    }
                     break;
                 }
                 if ($buffer === false || !is_resource($client) || feof($client)) {

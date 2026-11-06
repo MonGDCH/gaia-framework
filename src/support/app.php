@@ -79,5 +79,11 @@ return [
         'exclude_pattern'   => '#^(?!.*(composer.json|/.github/|/.idea/|/.git/|/.svn/|/.setting/|/runtime/|/vendor-bin/|/build/|/bin/))(.*)$#',
         // 二进制编译运行环境自定义ini配置
         'custom_ini'        => ['memory_limit=256M'],
+        // build:bin 下载微型PHP的域名
+        'download_host'     => 'download.workerman.net',
+        // build:bin 下载是否使用ssl
+        'download_ssl'      => true,
+        // build:bin 下载文件的sha256校验值，为空则不校验
+        'download_hash'     => '',
     ],
 ];
