@@ -61,7 +61,7 @@ class Plugin
         // 插件路径
         $namespane = '\\support\\';
         // 加载插件
-        $plugins = glob(SUPPORT_PATH . '/**/Bootstrap.php');
+        $plugins = glob(SUPPORT_PATH . '/**/Bootstrap.php') ?: [];
         foreach ($plugins as $plugin) {
             // 插件路径
             $plugin_path = dirname($plugin);
@@ -97,8 +97,13 @@ class Plugin
      */
     public static function copydir(string $source, string $dest, bool $overwrite = false)
     {
+        if (!is_dir($source)) {
+            throw new \RuntimeException("Source directory {$source} does not exist.");
+        }
         $dest = static::getRootPath() . DIRECTORY_SEPARATOR . $dest;
-        File::createDir($dest);
+        if (!File::createDir($dest)) {
+            throw new \RuntimeException("Create directory {$dest} failed.");
+        }
         echo "Create Dir $dest\r\n";
         $dir_iterator = new RecursiveDirectoryIterator($source, RecursiveDirectoryIterator::SKIP_DOTS);
         $iterator = new RecursiveIteratorIterator($dir_iterator, RecursiveIteratorIterator::SELF_FIRST);
@@ -106,13 +111,16 @@ class Plugin
         foreach ($iterator as $item) {
             if ($item->isDir()) {
                 $sontDir = $dest . '/' . $iterator->getSubPathName();
-                File::createDir($sontDir);
+                if (!File::createDir($sontDir)) {
+                    throw new \RuntimeException("Create directory {$sontDir} failed.");
+                }
                 echo "Create Dir $sontDir\r\n";
             } else {
+                $sourceFile = $item->getPathname();
                 $file = $dest . '/' . $iterator->getSubPathName();
-                $create = File::copyFile($item, $file, $overwrite);
+                $create = File::copyFile($sourceFile, $file, $overwrite);
                 if (!$create) {
-                    throw new \RuntimeException("Copy file {$item} to {$file} failed.");
+                    throw new \RuntimeException("Copy file {$sourceFile} to {$file} failed.");
                 }
                 echo "Create File $file\r\n";
             }
@@ -127,10 +135,13 @@ class Plugin
      * @param boolean $overwrite    文件是否覆盖，默认不覆盖
      * @return void
      */
-    public static function copyFile(string $source, string $dest, bool $overwrite = false)
+    public static function copyFile(string $source, string $dest, bool $overwrite = false): void
     {
         $dest = static::getRootPath() . DIRECTORY_SEPARATOR . $dest;
-        File::copyFile($source, $dest, $overwrite);
+        $create = File::copyFile($source, $dest, $overwrite);
+        if (!$create) {
+            throw new \RuntimeException("Copy file {$source} to {$dest} failed.");
+        }
         echo "Create File $dest\r\n";
     }
 
