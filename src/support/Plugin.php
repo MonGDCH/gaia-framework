@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace support;
 
 use mon\util\File;
