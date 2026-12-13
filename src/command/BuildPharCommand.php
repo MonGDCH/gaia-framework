@@ -122,16 +122,12 @@ class BuildPharCommand extends Command
             $relativePath2 = str_replace(['\\', '/'], '/', $relativePath);
             $fileName = $item->getFilename();
             $pathName = $item->getPathname();
-            // 不处理目录
-            if ($item->isDir()) {
-                continue;
-            }
             if (in_array($relativePath, $exclude_filePaths)) {
                 continue;
             }
             // 判断是否在排除文件或目录中，仅匹配目录完整层级，避免误伤同类前缀命名的目录
             foreach ($exclude_dirs as $pattern) {
-                if (strpos($relativePath, $pattern . DIRECTORY_SEPARATOR) === 0) {
+                if ($relativePath === $pattern || strpos($relativePath, $pattern . DIRECTORY_SEPARATOR) === 0) {
                     continue 2;
                 }
             }
@@ -144,6 +140,12 @@ class BuildPharCommand extends Command
                 if (fnmatch($pattern, $fileName)) {
                     continue 2;
                 }
+            }
+
+            // 写入空目录，避免空目录（如未定义指令的 app/command）打包后丢失，导致运行时读取目录失败
+            if ($item->isDir()) {
+                $phar->addEmptyDir($relativePath2);
+                continue;
             }
 
             // 处理文件

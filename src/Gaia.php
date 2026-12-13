@@ -121,6 +121,8 @@ class Gaia
     public function runProcess(array $process, bool $monitor = true, string $dirName = '')
     {
         $dirName = $dirName ?: App::name();
+        // phar / 单文件环境下代码已打包，无需文件监听进程
+        $monitor = $monitor && !defined('IN_PHAR');
         // 应用运行钩子
         Event::instance()->trigger('app_run');
         // 加载进程
