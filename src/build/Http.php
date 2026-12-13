@@ -102,4 +102,30 @@ class Http
     {
         return $proxy === '' ? ', if behind a firewall, configure app.phar.staticphp.proxy' : '';
     }
+
+    /**
+     * 读取代理的环境变量，按优先级排列
+     */
+    const PROXY_ENV = ['SPC_PROXY', 'HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy'];
+
+    /**
+     * 解析代理地址，配置为空时回退到环境变量
+     *
+     * @param string $proxy 配置或指令指定的代理
+     * @return string
+     */
+    public static function resolveProxy(string $proxy): string
+    {
+        $proxy = trim($proxy);
+        if ($proxy !== '') {
+            return $proxy;
+        }
+        foreach (self::PROXY_ENV as $key) {
+            $value = getenv($key);
+            if (is_string($value) && trim($value) !== '') {
+                return trim($value);
+            }
+        }
+        return '';
+    }
 }

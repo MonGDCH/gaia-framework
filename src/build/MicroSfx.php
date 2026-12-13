@@ -8,6 +8,9 @@ use RuntimeException;
 use PharData;
 use PharFileInfo;
 use ZipArchive;
+use FilesystemIterator;
+use RecursiveIteratorIterator;
+use RecursiveDirectoryIterator;
 
 /**
  * StaticPHP 预构建 micro.sfx 下载、校验与缓存
@@ -65,7 +68,7 @@ class MicroSfx
     {
         $this->cachePath = rtrim($cachePath, '/\\');
         $this->mirror = rtrim($mirror !== '' ? $mirror : self::DEFAULT_MIRROR, '/');
-        $this->proxy = trim($proxy);
+        $this->proxy = Http::resolveProxy($proxy);
         $this->verify = $verify;
     }
 
@@ -286,13 +289,13 @@ class MicroSfx
     {
         $isZip = strtolower(substr($archiveFile, -4)) === '.zip';
 
-        // zip 优先使用 ZipArchive
+        // zip 优先使用 ZipArchive，兼容归档内任意层级
         if ($isZip && class_exists(ZipArchive::class)) {
             $zip = new ZipArchive();
             if ($zip->open($archiveFile) === true) {
-                $content = $zip->getFromName('micro.sfx');
+                $content = $this->zipEntry($zip, 'micro.sfx');
                 $zip->close();
-                if ($content !== false) {
+                if ($content !== null) {
                     file_put_contents($saveFile, $content);
                     return;
                 }
@@ -302,9 +305,8 @@ class MicroSfx
         // tar.gz 使用 PharData 直接读取，无需解压全部文件
         if (!$isZip && class_exists(PharData::class)) {
             try {
-                $phar = new PharData($archiveFile);
-                $entry = $phar['micro.sfx'] ?? null;
-                if ($entry instanceof PharFileInfo) {
+                $entry = $this->pharEntry(new PharData($archiveFile), 'micro.sfx');
+                if ($entry !== null) {
                     file_put_contents($saveFile, $entry->getContent());
                     return;
                 }
@@ -323,9 +325,80 @@ class MicroSfx
         if ($code !== 0) {
             throw new RuntimeException('Failed to extract ' . $archiveFile . ': ' . implode(' ', $out));
         }
-        if (!is_file($saveFile) && is_file($dir . '/micro.sfx')) {
-            rename($dir . '/micro.sfx', $saveFile);
+        if (!is_file($saveFile)) {
+            $found = $this->findFile($dir, 'micro.sfx');
+            if ($found !== null) {
+                rename($found, $saveFile);
+            }
         }
+    }
+
+    /**
+     * 读取 zip 中指定文件内容，兼容归档内任意层级
+     *
+     * @param ZipArchive $zip  压缩包
+     * @param string $name     文件名
+     * @return string|null
+     */
+    protected function zipEntry(ZipArchive $zip, string $name): ?string
+    {
+        $content = $zip->getFromName($name);
+        if ($content !== false) {
+            return $content;
+        }
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            if (basename((string) $zip->getNameIndex($i)) === $name) {
+                $content = $zip->getFromIndex($i);
+                if ($content !== false) {
+                    return $content;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 查找 tar 中指定文件，兼容归档内任意层级
+     *
+     * @param PharData $phar 压缩包
+     * @param string $name   文件名
+     * @return PharFileInfo|null
+     */
+    protected function pharEntry(PharData $phar, string $name): ?PharFileInfo
+    {
+        if (isset($phar[$name])) {
+            $entry = $phar[$name];
+            if ($entry instanceof PharFileInfo) {
+                return $entry;
+            }
+        }
+        foreach (new RecursiveIteratorIterator($phar) as $entry) {
+            if ($entry instanceof PharFileInfo && $entry->getFilename() === $name) {
+                return $entry;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 递归查找目录下的指定文件
+     *
+     * @param string $dir  目录
+     * @param string $name 文件名
+     * @return string|null
+     */
+    protected function findFile(string $dir, string $name): ?string
+    {
+        if (!is_dir($dir)) {
+            return null;
+        }
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
+        foreach ($iterator as $file) {
+            if ($file->isFile() && $file->getFilename() === $name) {
+                return $file->getPathname();
+            }
+        }
+        return null;
     }
 
     /**

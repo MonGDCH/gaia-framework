@@ -117,7 +117,7 @@ Linux 环境下未打包 phar 时会自动启动内置 Monitor 进程，监听 `
 | `build:phar` | 将项目打包为 phar（需 `phar.readonly=0`） |
 | `build:bin [php版本]` | 基于 phar 生成独立二进制可执行文件 |
 | `build:staticphp` | 基于 StaticPHP 构建零依赖单文件二进制，支持多平台交叉构建 |
-| `build:doctor` | 构建环境体检（扩展、目录权限、下载源连通性与目标产物可用性） |
+| `build:doctor` | 构建环境体检（扩展、目录权限、下载源连通性与目标产物可用性）；`--download` 下载缺失的 spc，`--fix` 调用 `spc doctor --auto-fix` |
 | `vendor:publish <namespace>` | 执行支持 Gaia 的扩展包 publish 操作 |
 
 自定义指令放置于 `app/command/`（由 `COMMAND_PATH` 定义），框架会自动加载。
@@ -220,9 +220,11 @@ php -d phar.readonly=0 ./gaia build:staticphp --target=linux-aarch64 --preset=bu
 | `--extensions` | 仅 `craft` 模式生效，英文逗号分隔的扩展列表，覆盖 `spc.extensions` 配置 |
 | `--entry` | phar 入口文件，默认 `gaia`（控制台）；指定为 `bin/http.php` 等应用入口时，产物直接执行该入口 |
 | `--output` | 产物路径，默认 `build/{output_name}-{target}` |
-| `--proxy` | 下载代理 |
-| `--force` | 强制重新下载 `micro.sfx` |
+| `--proxy` | 下载代理，留空时回退到 `SPC_PROXY` / `HTTPS_PROXY` / `HTTP_PROXY` 环境变量 |
+| `--force` | 强制重新下载 `micro.sfx`；craft 模式下同时强制重新生成 `craft.yml` |
 | `--skip-phar` | 复用已存在的 phar，跳过打包步骤 |
+| `--spc-bin` | 指定已有的 spc 二进制路径，覆盖 `spc.binary` 配置 |
+| `--no-download-spc` | 禁止自动下载 spc（内网/离线构建），缺失时直接报错 |
 
 `common` 预置提供 `linux-x86_64`、`linux-aarch64`、`macos-aarch64`，不含 `event` / `opcache`；`bulk` 扩展更全但部分版本/平台不提供。构建完成后会输出 `build/manifest-{target}.json`（产物大小、sha256、PHP 版本、来源压缩包等），产物启动方式与 phar 一致：
 
@@ -238,7 +240,9 @@ php -d phar.readonly=0 ./gaia build:staticphp --target=linux-aarch64 --preset=bu
 php -d phar.readonly=0 ./gaia build:staticphp --preset=craft --extensions=curl,openssl,event,opcache
 ```
 
-编译产物位于 `runtime/staticphp/craft/buildroot/bin/micro.sfx`，`craft.yml` 与 spc 二进制同样缓存在 `runtime/staticphp/craft`，可在 `config/app.php` 的 `phar.spc` 节点调整版本、扩展与源码下载并发数。craft 需要本机具备编译工具链（`make`、`gcc`、`autoconf`、`automake`、`re2c`、`pkg-config`），可先用 `build:doctor --preset=craft` 检查缺失项。
+编译产物位于 `runtime/staticphp/craft/buildroot/bin/micro.sfx`，`craft.yml` 与 spc 二进制同样缓存在 `runtime/staticphp/craft`，可在 `config/app.php` 的 `phar.spc` 节点调整版本、扩展、`sapi` 与源码下载并发数。craft 需要本机具备编译工具链（`make`、`gcc`、`autoconf`、`automake`、`re2c`、`pkg-config`），可先用 `build:doctor --preset=craft` 检查缺失项，加 `--fix` 会调用 `spc doctor --auto-fix` 尝试自动修复，加 `--download` 会在缺失 spc 时先下载。
+
+`craft.yml` 允许自行维护：已存在时不会被覆盖，只有在缺失或显式传 `--force` 时才重新生成。编译完成后再次执行 `build:staticphp`（`--preset` 为 `auto`、未指定 `--php`、目标为当前平台）会直接复用这份本地 craft 产物，不再下载预构建 `micro.sfx`。
 
 ### 指定入口与 Windows 双击启动
 

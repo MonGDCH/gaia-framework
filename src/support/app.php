@@ -101,7 +101,7 @@ return [
             'mirror'      => 'https://dl.static-php.dev/v3/php-bin',
             // micro.sfx 缓存目录，留空则为 runtime/staticphp
             'cache_path'  => '',
-            // 下载代理，如 http://127.0.0.1:7897
+            // 下载代理，如 http://127.0.0.1:7897，留空则读取 SPC_PROXY / HTTPS_PROXY / HTTP_PROXY 环境变量
             'proxy'       => '',
             // 是否校验下载产物的 sha256
             'verify'      => true,
@@ -118,6 +118,8 @@ return [
             'base_url'   => 'https://dl.static-php.dev/v3/spc-bin',
             // 编译扩展列表，为空使用内置默认列表（含 event、opcache）
             'extensions' => [],
+            // 编译的 SAPI 列表
+            'sapi'       => ['micro'],
             // 源码下载并发数
             'parallel'   => 3,
         ],

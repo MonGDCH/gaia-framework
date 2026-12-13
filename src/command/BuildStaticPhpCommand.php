@@ -89,13 +89,13 @@ class BuildStaticPhpCommand extends Command
         $args = $input->getArgs();
         $phpVersion = (string) ($input->getLopt('php', '') ?: ($args[0] ?? ($sfxConfig['php_version'] ?? '')));
         $target = (string) ($input->getLopt('target', '') ?: ($sfxConfig['target'] ?? 'auto'));
-        $preset = (string) ($input->getLopt('preset', '') ?: ($sfxConfig['preset'] ?? 'auto'));
+        $presetRaw = strtolower(trim((string) ($input->getLopt('preset', '') ?: ($sfxConfig['preset'] ?? 'auto'))));
         $proxy = (string) ($input->getLopt('proxy', '') ?: ($sfxConfig['proxy'] ?? ''));
         $force = (bool) $input->getLopt('force', false);
         $skipPhar = (bool) $input->getLopt('skip-phar', false);
 
         $target = Platform::resolveTarget($target);
-        $preset = Platform::resolvePreset($preset, $target);
+        $preset = Platform::resolvePreset($presetRaw, $target);
         $craft = strtolower($preset) === 'craft';
         if ($craft && $target !== Platform::autoTarget()) {
             throw new RuntimeException('The craft preset builds PHP for the host platform only (' . Platform::autoTarget() . '), cross building is not supported');
@@ -131,6 +131,7 @@ class BuildStaticPhpCommand extends Command
         };
 
         $extensions = [];
+        $spcVersion = '';
         if ($craft) {
             $spcConfig = (array) ($sfxConfig['spc'] ?? []);
             $skipped = [];
@@ -144,9 +145,12 @@ class BuildStaticPhpCommand extends Command
                 (string) ($spcConfig['base_url'] ?? ''),
                 $proxy,
                 (string) ($spcConfig['version'] ?? 'latest'),
-                (string) ($spcConfig['binary'] ?? '')
+                (string) ($input->getLopt('spc-bin', '') ?: ($spcConfig['binary'] ?? '')),
+                (array) ($spcConfig['sapi'] ?? ['micro']),
+                !((bool) $input->getLopt('no-download-spc', false))
             );
-            $microSfxPath = $spc->craft($craftPhp, $extensions, (int) ($spcConfig['parallel'] ?? 3), $log);
+            $microSfxPath = $spc->craft($craftPhp, $extensions, (int) ($spcConfig['parallel'] ?? 3), $log, $force);
+            $spcVersion = $spc->version();
             $info = [
                 'path'   => $microSfxPath,
                 'file'   => 'craft',
@@ -157,16 +161,32 @@ class BuildStaticPhpCommand extends Command
                 'target' => $target,
                 'cached' => false,
             ];
-            $output->write('micro.sfx ready (craft, ' . count($extensions) . ' extensions)');
+            $output->write('micro.sfx ready (craft, ' . count($extensions) . ' extensions' . ($spcVersion !== '' ? ', spc ' . $spcVersion : '') . ')');
         } else {
-            $microSfx = new MicroSfx(
-                $cachePath,
-                (string) ($sfxConfig['mirror'] ?? ''),
-                $proxy,
-                (bool) ($sfxConfig['verify'] ?? true)
-            );
-            $info = $microSfx->ensure($preset, $target, $phpVersion, $force, $log);
-            $output->write('micro.sfx ready (' . ($info['cached'] ? 'cached' : 'downloaded') . ', PHP ' . $info['php'] . ')');
+            // 未显式指定预置组合与 PHP 版本时，优先复用本地 craft 产物
+            $localCrafted = $cachePath . '/craft/buildroot/bin/micro.sfx';
+            if ($presetRaw === 'auto' && !$force && $phpVersion === '' && $target === Platform::autoTarget() && is_file($localCrafted)) {
+                $info = [
+                    'path'   => $localCrafted,
+                    'file'   => 'local-craft',
+                    'sha256' => (string) hash_file('sha256', $localCrafted),
+                    'php'    => $this->craftPhpVersion($cachePath . '/craft/craft.yml'),
+                    'minor'  => '',
+                    'preset' => 'craft',
+                    'target' => $target,
+                    'cached' => true,
+                ];
+                $output->write('micro.sfx ready (reusing locally crafted ' . $localCrafted . ')');
+            } else {
+                $microSfx = new MicroSfx(
+                    $cachePath,
+                    (string) ($sfxConfig['mirror'] ?? ''),
+                    $proxy,
+                    (bool) ($sfxConfig['verify'] ?? true)
+                );
+                $info = $microSfx->ensure($preset, $target, $phpVersion, $force, $log);
+                $output->write('micro.sfx ready (' . ($info['cached'] ? 'cached' : 'downloaded') . ', PHP ' . $info['php'] . ')');
+            }
         }
 
         // 步骤三：合并为单文件产物
@@ -185,6 +205,7 @@ class BuildStaticPhpCommand extends Command
             'preset'          => $preset,
             'php_version'     => $info['php'],
             'extensions'      => $extensions,
+            'spc_version'     => $spcVersion,
             'micro_sfx'       => $info['path'],
             'archive'         => $info['file'],
             'archive_sha256'  => $info['sha256'],
@@ -199,5 +220,23 @@ class BuildStaticPhpCommand extends Command
 
         $sizeMb = round($size / 1048576, 2);
         return $output->block("Build Success!\r\n  Binary   : $outputFile ($sizeMb MB)\r\n  Manifest : $manifestFile\r\n  Usage    : ./" . basename($outputFile) . ' app start -d', 'success');
+    }
+
+    /**
+     * 读取 craft.yml 中声明的 PHP 版本
+     *
+     * @param string $craftFile craft.yml 路径
+     * @return string
+     */
+    protected function craftPhpVersion(string $craftFile): string
+    {
+        if (!is_file($craftFile)) {
+            return '';
+        }
+        $content = (string) file_get_contents($craftFile);
+        if (preg_match('/^php-version:\s*(\S+)/m', $content, $match)) {
+            return $match[1];
+        }
+        return '';
     }
 }

@@ -66,6 +66,20 @@ class Spc
     protected $binary;
 
     /**
+     * 编译的 SAPI
+     *
+     * @var array
+     */
+    protected $sapi;
+
+    /**
+     * 是否允许自动下载 spc
+     *
+     * @var boolean
+     */
+    protected $allowDownload;
+
+    /**
      * 构造方法
      *
      * @param string $cachePath 缓存目录
@@ -73,14 +87,18 @@ class Spc
      * @param string $proxy     代理地址
      * @param string $version   spc 版本，latest 为最新版本
      * @param string $binary    自定义 spc 二进制路径
+     * @param array  $sapi      编译的 SAPI
+     * @param boolean $allowDownload 是否允许自动下载 spc
      */
-    public function __construct(string $cachePath, string $baseUrl = '', string $proxy = '', string $version = 'latest', string $binary = '')
+    public function __construct(string $cachePath, string $baseUrl = '', string $proxy = '', string $version = 'latest', string $binary = '', array $sapi = ['micro'], bool $allowDownload = true)
     {
         $this->cachePath = rtrim($cachePath, '/\\');
         $this->baseUrl = rtrim($baseUrl !== '' ? $baseUrl : self::DEFAULT_BASE_URL, '/');
-        $this->proxy = trim($proxy);
+        $this->proxy = Http::resolveProxy($proxy);
         $this->version = trim($version) !== '' ? trim($version) : 'latest';
         $this->binary = trim($binary);
+        $this->sapi = empty($sapi) ? ['micro'] : array_values(array_map('strval', $sapi));
+        $this->allowDownload = $allowDownload;
     }
 
     /**
@@ -101,6 +119,19 @@ class Spc
     public function microSfx(): string
     {
         return $this->workDir() . '/buildroot/bin/micro.sfx';
+    }
+
+    /**
+     * spc 二进制路径，未下载时返回预期的缓存路径
+     *
+     * @return string
+     */
+    public function binaryPath(): string
+    {
+        if ($this->binary !== '') {
+            return $this->binary;
+        }
+        return $this->cachePath . '/spc/spc' . (Platform::isWindows() ? '.exe' : '');
     }
 
     /**
@@ -152,16 +183,19 @@ class Spc
      */
     public function ensure(bool $force = false, ?callable $log = null): string
     {
+        $target = $this->binaryPath();
         if ($this->binary !== '') {
-            if (!is_file($this->binary)) {
-                throw new RuntimeException('spc binary not found: ' . $this->binary);
+            if (!is_file($target)) {
+                throw new RuntimeException('spc binary not found: ' . $target);
             }
-            return $this->binary;
+            return $target;
         }
 
-        $target = $this->cachePath . '/spc/spc' . (Platform::isWindows() ? '.exe' : '');
         if (!$force && is_file($target)) {
             return $target;
+        }
+        if (!$this->allowDownload) {
+            throw new RuntimeException('spc binary not found: ' . $target . ', downloading is disabled');
         }
 
         $dir = dirname($target);
@@ -187,17 +221,24 @@ class Spc
      * @param array  $extensions 编译扩展
      * @param integer $parallel  源码下载并发数
      * @param callable|null $log 日志回调
+     * @param boolean $force     是否强制重新生成 craft.yml
      * @return string 编译产物 micro.sfx 路径
      */
-    public function craft(string $phpVersion, array $extensions, int $parallel = 3, ?callable $log = null): string
+    public function craft(string $phpVersion, array $extensions, int $parallel = 3, ?callable $log = null, bool $force = false): string
     {
         $workDir = $this->workDir();
         if (!is_dir($workDir) && !mkdir($workDir, 0755, true) && !is_dir($workDir)) {
             throw new RuntimeException('Failed to create directory ' . $workDir);
         }
 
-        $this->writeCraftFile($workDir . '/craft.yml', $phpVersion, $extensions, $parallel);
-        $this->log($log, 'Generated craft.yml: ' . implode(', ', $extensions));
+        // craft.yml 允许用户自行维护，已存在时仅在强制模式下重新生成
+        $craftFile = $workDir . '/craft.yml';
+        if ($force || !is_file($craftFile)) {
+            $this->writeCraftFile($craftFile, $phpVersion, $extensions, $parallel);
+            $this->log($log, 'Generated craft.yml: ' . implode(', ', $extensions));
+        } else {
+            $this->log($log, 'Reusing existing craft.yml: ' . $craftFile);
+        }
 
         $binary = $this->ensure(false, $log);
         $this->log($log, 'Running `spc craft`, the first build downloads PHP sources and takes a while...');
@@ -212,6 +253,43 @@ class Spc
     }
 
     /**
+     * 获取 spc 版本，不可用时返回空字符串
+     *
+     * @return string
+     */
+    public function version(): string
+    {
+        $binary = $this->binaryPath();
+        if (!is_file($binary)) {
+            return '';
+        }
+        try {
+            return trim($this->run($binary, ['--version'], $this->cachePath));
+        } catch (RuntimeException $e) {
+            return '';
+        }
+    }
+
+    /**
+     * 运行 spc 环境体检，可交给官方工具自动修复
+     *
+     * @param boolean $autoFix 是否自动修复
+     * @param callable|null $log 日志回调
+     * @return string
+     */
+    public function doctor(bool $autoFix = false, ?callable $log = null): string
+    {
+        $workDir = $this->workDir();
+        if (!is_dir($workDir) && !mkdir($workDir, 0755, true) && !is_dir($workDir)) {
+            throw new RuntimeException('Failed to create directory ' . $workDir);
+        }
+
+        $binary = $this->ensure(false, $log);
+        $args = $autoFix ? ['doctor', '--auto-fix', '--no-interaction'] : ['doctor', '--no-interaction'];
+        return $this->run($binary, $args, $workDir, $log);
+    }
+
+    /**
      * 写入 craft.yml
      *
      * @param string $file      配置文件路径
@@ -222,12 +300,16 @@ class Spc
      */
     protected function writeCraftFile(string $file, string $phpVersion, array $extensions, int $parallel): void
     {
+        $sapi = [];
+        foreach ($this->sapi as $item) {
+            $sapi[] = '  - ' . $item;
+        }
         $yaml = implode("\n", [
             '# Generated by mongdch/gaia-framework',
             'php-version: ' . $phpVersion,
             'extensions: "' . implode(',', $extensions) . '"',
             'sapi:',
-            '  - micro',
+            implode("\n", $sapi),
             'download-options:',
             '  parallel: ' . max(1, $parallel),
             '',
@@ -244,9 +326,9 @@ class Spc
      * @param array  $args   指令参数
      * @param string $cwd    工作目录
      * @param callable|null $log 日志回调
-     * @return void
+     * @return string 指令输出
      */
-    protected function run(string $binary, array $args, string $cwd, ?callable $log = null): void
+    protected function run(string $binary, array $args, string $cwd, ?callable $log = null): string
     {
         if (!function_exists('proc_open')) {
             throw new RuntimeException('The proc_open function is required to run spc');
@@ -279,8 +361,9 @@ class Spc
         $code = proc_close($process);
 
         if ($code !== 0) {
-            throw new RuntimeException('spc craft failed with exit code ' . $code . ($output !== '' ? "\n" . trim($output) : ''));
+            throw new RuntimeException('spc ' . ($args[0] ?? '') . ' failed with exit code ' . $code . ($output !== '' ? "\n" . trim($output) : ''));
         }
+        return $output;
     }
 
     /**

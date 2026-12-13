@@ -6,6 +6,7 @@ namespace gaia\command;
 
 use FilesystemIterator;
 use RuntimeException;
+use gaia\build\Http;
 use gaia\build\Spc;
 use gaia\build\Platform;
 use gaia\build\MicroSfx;
@@ -78,7 +79,7 @@ class BuildDoctorCommand extends Command
         $preset = Platform::resolvePreset((string) ($input->getLopt('preset', '') ?: ($sfxConfig['preset'] ?? 'auto')), $target);
         $phpVersion = (string) ($input->getLopt('php', '') ?: ($sfxConfig['php_version'] ?? ''));
         $mirror = (string) ($sfxConfig['mirror'] ?? '');
-        $proxy = (string) ($input->getLopt('proxy', '') ?: ($sfxConfig['proxy'] ?? ''));
+        $proxy = Http::resolveProxy((string) ($input->getLopt('proxy', '') ?: ($sfxConfig['proxy'] ?? '')));
         $buildDir = Platform::resolvePath((string) ($pharConfig['build_path'] ?? ROOT_PATH . DIRECTORY_SEPARATOR . 'build'));
         $cachePath = (string) ($sfxConfig['cache_path'] ?? '');
         $cacheDir = $cachePath !== '' ? Platform::resolvePath($cachePath) : RUNTIME_PATH . DIRECTORY_SEPARATOR . 'staticphp';
@@ -126,12 +127,55 @@ class BuildDoctorCommand extends Command
             if (!empty($skipped)) {
                 $this->line($output, 'INFO', 'Skipped extensions', 'Unix-only on Windows: ' . implode(', ', $skipped));
             }
-            $spcBinary = $cacheDir . DIRECTORY_SEPARATOR . 'spc' . DIRECTORY_SEPARATOR . 'spc' . (Platform::isWindows() ? '.exe' : '');
-            $this->line($output, is_file($spcBinary) ? 'OK' : 'INFO', 'spc binary', is_file($spcBinary) ? $spcBinary : 'not downloaded, it will be fetched on first craft');
+            $spc = new Spc(
+                $cacheDir,
+                (string) ($spcConfig['base_url'] ?? ''),
+                $proxy,
+                (string) ($spcConfig['version'] ?? 'latest'),
+                (string) ($input->getLopt('spc-bin', '') ?: ($spcConfig['binary'] ?? '')),
+                (array) ($spcConfig['sapi'] ?? ['micro']),
+                !((bool) $input->getLopt('no-download-spc', false))
+            );
+            $log = static function (string $message) use ($output): void {
+                foreach (preg_split('/\r\n|\r|\n/', trim($message)) ?: [] as $line) {
+                    if ($line !== '') {
+                        $output->write('    ' . $line);
+                    }
+                }
+            };
+
+            $spcBinary = $spc->binaryPath();
+            $download = (bool) $input->getLopt('download', false);
+            $fix = (bool) $input->getLopt('fix', false);
+            if (!is_file($spcBinary) && ($download || $fix)) {
+                try {
+                    $spcBinary = $spc->ensure(false, $log);
+                    $this->line($output, 'OK', 'spc binary', 'downloaded to ' . $spcBinary);
+                } catch (RuntimeException $e) {
+                    $this->line($output, 'FAIL', 'spc binary', $e->getMessage());
+                }
+            } elseif (!is_file($spcBinary)) {
+                $this->line($output, 'INFO', 'spc binary', 'not downloaded, it will be fetched on first craft (--download to fetch now)');
+            } else {
+                $this->line($output, 'OK', 'spc binary', $spcBinary);
+            }
+            if (is_file($spcBinary)) {
+                $version = $spc->version();
+                $this->line($output, $version !== '' ? 'OK' : 'INFO', 'spc version', $version !== '' ? $version : 'unable to detect');
+            }
             $this->line($output, function_exists('proc_open') ? 'OK' : 'FAIL', 'proc_open', function_exists('proc_open') ? 'available' : 'required to run spc');
             if (!Platform::isWindows()) {
                 $missing = $this->missingCommands(['make', 'gcc', 'autoconf', 'automake', 're2c', 'pkg-config']);
                 $this->line($output, empty($missing) ? 'OK' : 'WARN', 'Build tools', empty($missing) ? 'all required commands found' : 'missing: ' . implode(', ', $missing) . ', install them before craft');
+            }
+            if ($fix && is_file($spcBinary)) {
+                $this->line($output, 'INFO', 'Auto fix', 'running "spc doctor --auto-fix"...');
+                try {
+                    $spc->doctor(true, $log);
+                    $this->line($output, 'OK', 'Auto fix', 'completed');
+                } catch (RuntimeException $e) {
+                    $this->line($output, 'FAIL', 'Auto fix', $e->getMessage());
+                }
             }
         } else {
             $microSfx = new MicroSfx($cacheDir, $mirror, $proxy, (bool) ($sfxConfig['verify'] ?? true));
