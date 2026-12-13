@@ -61,6 +61,8 @@ return [
         'build_path'        => ROOT_PATH . DIRECTORY_SEPARATOR . 'build',
         // phar包文件名
         'phar_name'         => 'gaia.phar',
+        // phar 入口文件，可指定为 bin/http.php 等应用入口，使打包产物直接启动服务
+        'entry'             => 'gaia',
         // bin文件名
         'bin_name'          => 'gaia.bin',
         // 签名算法

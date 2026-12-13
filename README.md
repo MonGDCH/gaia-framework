@@ -218,6 +218,7 @@ php -d phar.readonly=0 ./gaia build:staticphp --target=linux-aarch64 --preset=bu
 | `--preset` | `auto`、`common`、`bulk`、`minimal`、`spc-max`、`spc-min`、`craft`，`auto` 在 Windows 下取 `spc-max`，其余取 `common` |
 | `--php` | 目标 PHP 主次版本（`common` 提供 8.2–8.5），实际产物为该版本线的最新补丁版本 |
 | `--extensions` | 仅 `craft` 模式生效，英文逗号分隔的扩展列表，覆盖 `spc.extensions` 配置 |
+| `--entry` | phar 入口文件，默认 `gaia`（控制台）；指定为 `bin/http.php` 等应用入口时，产物直接执行该入口 |
 | `--output` | 产物路径，默认 `build/{output_name}-{target}` |
 | `--proxy` | 下载代理 |
 | `--force` | 强制重新下载 `micro.sfx` |
@@ -238,6 +239,20 @@ php -d phar.readonly=0 ./gaia build:staticphp --preset=craft --extensions=curl,o
 ```
 
 编译产物位于 `runtime/staticphp/craft/buildroot/bin/micro.sfx`，`craft.yml` 与 spc 二进制同样缓存在 `runtime/staticphp/craft`，可在 `config/app.php` 的 `phar.spc` 节点调整版本、扩展与源码下载并发数。craft 需要本机具备编译工具链（`make`、`gcc`、`autoconf`、`automake`、`re2c`、`pkg-config`），可先用 `build:doctor --preset=craft` 检查缺失项。
+
+### 指定入口与 Windows 双击启动
+
+默认入口 `gaia` 是控制台，需要携带指令运行（`./gaia-linux-x86_64 app start -d`）。通过 `--entry` 指定应用入口后，产物启动时直接执行该入口，Windows 下双击 exe 即可在前台启动服务：
+
+```bash
+php -d phar.readonly=0 ./gaia build:staticphp --target=windows-x64 --entry=bin/http.php
+```
+
+`bin/` 默认不参与打包，指定入口时会把该入口文件单独写入 phar，无需调整 `exclude_dirs`。单文件形态在 Windows 下由 workerman 原生单进程模式运行，注册多个进程时 workerman 会打印 `multi workers init in one php file are not support` 并**只运行第一个**；需要全部进程请改用 Linux/macOS 部署，或拆分为多个单入口产物。
+
+### Windows 目标
+
+`--target=windows-x64` 会自动映射到官方元数据中的 `win` 目标（压缩包为 `-micro-win.zip`），`--preset=auto` 在 Windows 目标下取 `spc-max`。craft 模式在 Windows 上会自动剔除 Unix 专属扩展（`pcntl`、`posix`、`event`、`uv`、`swow`、`swoole`、`readline`）并打印被剔除项。Windows 产物为单进程前台运行，不支持 `-d` 守护与多进程。
 
 ## 目录结构（应用项目）
 

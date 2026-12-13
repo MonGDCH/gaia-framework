@@ -76,6 +76,16 @@ class BuildPharCommand extends Command
         $phar->startBuffering();
         // 设置加密算法
         $phar->setSignatureAlgorithm(Config::instance()->get('app.phar.algorithm', Phar::SHA256));
+        // 入口文件，指定 phar 加载的入口，如 bin/http.php，可用于单文件形态直接启动服务
+        $entry = (string) ($input->getLopt('entry', '') ?: Config::instance()->get('app.phar.entry', 'gaia'));
+        $entry = ltrim(str_replace('\\', '/', trim($entry)), '/');
+        if ($entry === '') {
+            return $output->error('The entry file can not be empty');
+        }
+        $entryFile = ROOT_PATH . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $entry);
+        if (!is_file($entryFile)) {
+            return $output->error('Entry file not found: ' . $entryFile);
+        }
         // 压缩混淆处理
         $minifier = new Minifier();
         // 移除的目录
@@ -178,12 +188,17 @@ class BuildPharCommand extends Command
 
         $output->write('Files collect complete, begin add file to Phar.');
 
+        // 入口文件可能位于被排除的目录（如 bin），需单独写入
+        if (!$phar->offsetExists($entry)) {
+            $phar->addFromString($entry, $minifier->file($entryFile, false));
+        }
+
         // 设置加载器
         $phar->setStub("#!/usr/bin/env php
 <?php
 define('IN_PHAR', true);
 Phar::mapPhar('gaia');
-require 'phar://gaia/gaia';
+require 'phar://gaia/{$entry}';
 __HALT_COMPILER();
 ");
 

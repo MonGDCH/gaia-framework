@@ -138,8 +138,8 @@ class Gaia
             // 获取进程配置
             $config = $className::getProcessConfig();
             // 运行
-            if (!OS::isWindows()) {
-                // linux环境
+            if (!OS::isWindows() || defined('IN_PHAR')) {
+                // linux环境、单文件环境，交由 workerman 原生方式运行
                 $this->bootstrap($name, $config, $className);
             } else {
                 // windows环境
@@ -150,8 +150,8 @@ class Gaia
 
         // 非phar环境，运行内置monitor进程，启动进程
         $name = 'monitor';
-        if (!OS::isWindows()) {
-            // linux环境
+        if (!OS::isWindows() || defined('IN_PHAR')) {
+            // linux环境、单文件环境
             if ($monitor) {
                 $this->bootstrap($name, Monitor::getProcessConfig(), Monitor::class);
             }

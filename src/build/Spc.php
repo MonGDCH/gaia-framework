@@ -104,13 +104,19 @@ class Spc
     }
 
     /**
+     * Windows 下不支持的扩展
+     */
+    const UNIX_ONLY_EXTENSIONS = ['pcntl', 'posix', 'event', 'uv', 'swow', 'swoole', 'readline'];
+
+    /**
      * 解析编译扩展
      *
      * @param array $extensions 配置的扩展列表，为空使用默认扩展
      * @param string $option    指令传入的扩展，英文逗号分隔
+     * @param array $skipped    被剔除的扩展
      * @return array
      */
-    public static function resolveExtensions(array $extensions = [], string $option = ''): array
+    public static function resolveExtensions(array $extensions = [], string $option = '', array &$skipped = []): array
     {
         $list = empty($extensions) ? self::DEFAULT_EXTENSIONS : $extensions;
         if ($option !== '') {
@@ -120,12 +126,20 @@ class Spc
         }
 
         $result = [];
+        $skipped = [];
         foreach ($list as $item) {
             $item = strtolower(trim((string) $item));
-            if ($item !== '') {
-                $result[$item] = $item;
+            if ($item === '') {
+                continue;
             }
+            // Windows 不支持 Unix 专属扩展，剔除避免编译失败
+            if (Platform::isWindows() && in_array($item, self::UNIX_ONLY_EXTENSIONS, true)) {
+                $skipped[$item] = $item;
+                continue;
+            }
+            $result[$item] = $item;
         }
+        $skipped = array_values($skipped);
         return array_values($result);
     }
 

@@ -120,8 +120,12 @@ class BuildDoctorCommand extends Command
             $host = Platform::autoTarget();
             $this->line($output, $target === $host ? 'OK' : 'FAIL', 'Craft target', $target === $host ? 'matches host platform' : 'craft builds for the host only, host is ' . $host);
             $spcConfig = (array) ($sfxConfig['spc'] ?? []);
-            $extensions = Spc::resolveExtensions((array) ($spcConfig['extensions'] ?? []), (string) $input->getLopt('extensions', ''));
+            $skipped = [];
+            $extensions = Spc::resolveExtensions((array) ($spcConfig['extensions'] ?? []), (string) $input->getLopt('extensions', ''), $skipped);
             $this->line($output, 'INFO', 'Craft extensions', implode(', ', $extensions));
+            if (!empty($skipped)) {
+                $this->line($output, 'INFO', 'Skipped extensions', 'Unix-only on Windows: ' . implode(', ', $skipped));
+            }
             $spcBinary = $cacheDir . DIRECTORY_SEPARATOR . 'spc' . DIRECTORY_SEPARATOR . 'spc' . (Platform::isWindows() ? '.exe' : '');
             $this->line($output, is_file($spcBinary) ? 'OK' : 'INFO', 'spc binary', is_file($spcBinary) ? $spcBinary : 'not downloaded, it will be fetched on first craft');
             $this->line($output, function_exists('proc_open') ? 'OK' : 'FAIL', 'proc_open', function_exists('proc_open') ? 'available' : 'required to run spc');

@@ -133,7 +133,11 @@ class BuildStaticPhpCommand extends Command
         $extensions = [];
         if ($craft) {
             $spcConfig = (array) ($sfxConfig['spc'] ?? []);
-            $extensions = Spc::resolveExtensions((array) ($spcConfig['extensions'] ?? []), (string) $input->getLopt('extensions', ''));
+            $skipped = [];
+            $extensions = Spc::resolveExtensions((array) ($spcConfig['extensions'] ?? []), (string) $input->getLopt('extensions', ''), $skipped);
+            if (!empty($skipped)) {
+                $output->write('Skipped Unix-only extensions on Windows: ' . implode(', ', $skipped));
+            }
             $craftPhp = $phpVersion !== '' ? $phpVersion : PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
             $spc = new Spc(
                 $cachePath,
@@ -185,6 +189,7 @@ class BuildStaticPhpCommand extends Command
             'archive'         => $info['file'],
             'archive_sha256'  => $info['sha256'],
             'phar_path'       => $pharFile,
+            'entry'           => ltrim(str_replace('\\', '/', (string) ($input->getLopt('entry', '') ?: ($pharConfig['entry'] ?? 'gaia'))), '/'),
             'binary_path'     => $outputFile,
             'binary_size'     => $size,
             'binary_sha256'   => hash_file('sha256', $outputFile),

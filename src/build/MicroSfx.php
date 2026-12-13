@@ -6,6 +6,7 @@ namespace gaia\build;
 
 use RuntimeException;
 use PharData;
+use PharFileInfo;
 use ZipArchive;
 
 /**
@@ -163,6 +164,11 @@ class MicroSfx
     }
 
     /**
+     * 官方元数据中的目标平台名称与标准名称的映射
+     */
+    const METADATA_TARGETS = ['win' => 'windows-x64'];
+
+    /**
      * 查询预置组合可用的目标平台
      *
      * @param string $preset     预置组合
@@ -175,7 +181,7 @@ class MicroSfx
         $targets = [];
         foreach (($meta['artifacts'] ?? []) as $target => $types) {
             if (!empty($types['micro']['file'])) {
-                $targets[$target] = $types['micro']['file'];
+                $targets[$this->targetName($target)] = $types['micro']['file'];
             }
         }
 
@@ -185,6 +191,29 @@ class MicroSfx
             'minor'   => $minor,
             'targets' => $targets,
         ];
+    }
+
+    /**
+     * 标准目标平台转换为官方元数据名称
+     *
+     * @param string $target 目标平台
+     * @return string
+     */
+    protected function metadataTarget(string $target): string
+    {
+        $key = array_search($target, self::METADATA_TARGETS, true);
+        return $key === false ? $target : $key;
+    }
+
+    /**
+     * 官方元数据名称转换为标准目标平台
+     *
+     * @param string $target 元数据中的目标平台
+     * @return string
+     */
+    protected function targetName(string $target): string
+    {
+        return self::METADATA_TARGETS[$target] ?? $target;
     }
 
     /**
@@ -198,9 +227,9 @@ class MicroSfx
     protected function resolveArtifact(string $preset, string $target, string $phpVersion): array
     {
         [$version, $meta] = $this->loadMeta($preset, $phpVersion);
-        $artifact = $meta['artifacts'][$target]['micro'] ?? null;
+        $artifact = $meta['artifacts'][$this->metadataTarget($target)]['micro'] ?? null;
         if (empty($artifact) || empty($artifact['file'])) {
-            $available = isset($meta['artifacts']) ? implode(', ', array_keys($meta['artifacts'])) : 'none';
+            $available = isset($meta['artifacts']) ? implode(', ', array_map([$this, 'targetName'], array_keys($meta['artifacts']))) : 'none';
             throw new RuntimeException('Preset ' . $preset . ' PHP ' . $version . ' does not provide target ' . $target . ', available: ' . $available);
         }
 
@@ -274,8 +303,9 @@ class MicroSfx
         if (!$isZip && class_exists(PharData::class)) {
             try {
                 $phar = new PharData($archiveFile);
-                if (isset($phar['micro.sfx'])) {
-                    file_put_contents($saveFile, $phar['micro.sfx']->getContent());
+                $entry = $phar['micro.sfx'] ?? null;
+                if ($entry instanceof PharFileInfo) {
+                    file_put_contents($saveFile, $entry->getContent());
                     return;
                 }
             } catch (\Throwable $e) {
