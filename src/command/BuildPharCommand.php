@@ -90,6 +90,8 @@ class BuildPharCommand extends Command
         $minifier = new Minifier();
         // 移除的目录
         $exclude_dirs = Config::instance()->get('app.phar.exclude_dirs', []);
+        // 构建工具依赖不参与打包
+        $exclude_dirs[] = 'vendor/mongdch/gaia-framework/src/build';
         // 排除的路径
         $exclude_paths = Config::instance()->get('app.phar.exclude_paths', []);
         // 排除文件名
@@ -98,6 +100,8 @@ class BuildPharCommand extends Command
         $exclude_filePaths = array_merge(Config::instance()->get('app.phar.exclude_filePaths', []), [
             'vendor/mongdch/gaia-framework/src/command/BuildPharCommand.php',
             'vendor/mongdch/gaia-framework/src/command/BuildBinCommand.php',
+            'vendor/mongdch/gaia-framework/src/command/BuildStaticPhpCommand.php',
+            'vendor/mongdch/gaia-framework/src/command/BuildDoctorCommand.php',
             'vendor/mongdch/gaia-framework/src/command/MakeBinCommand.php',
             'vendor/mongdch/gaia-framework/src/command/MakeCmdCommand.php',
             'vendor/mongdch/gaia-framework/src/command/MakeProcessCommand.php',

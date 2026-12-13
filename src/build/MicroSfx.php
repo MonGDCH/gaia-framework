@@ -88,7 +88,7 @@ class MicroSfx
         $dir = $this->cachePath . '/' . $preset . '/' . $target . '/php-' . $artifact['minor'];
         $microSfx = $dir . '/micro.sfx';
 
-        if (!$force && is_file($microSfx)) {
+        if (!$force && is_file($microSfx) && filesize($microSfx) > 0) {
             return [
                 'path'   => $microSfx,
                 'file'   => $artifact['file'],
@@ -288,6 +288,9 @@ class MicroSfx
     protected function extract(string $archiveFile, string $saveFile): void
     {
         $isZip = strtolower(substr($archiveFile, -4)) === '.zip';
+        // 先写临时文件再重命名，避免中断留下半截文件被后续当成缓存命中
+        $tmp = $saveFile . '.tmp';
+        @unlink($tmp);
 
         // zip 优先使用 ZipArchive，兼容归档内任意层级
         if ($isZip && class_exists(ZipArchive::class)) {
@@ -295,8 +298,7 @@ class MicroSfx
             if ($zip->open($archiveFile) === true) {
                 $content = $this->zipEntry($zip, 'micro.sfx');
                 $zip->close();
-                if ($content !== null) {
-                    file_put_contents($saveFile, $content);
+                if ($content !== null && $this->writeAtomic($content, $tmp, $saveFile)) {
                     return;
                 }
             }
@@ -306,8 +308,7 @@ class MicroSfx
         if (!$isZip && class_exists(PharData::class)) {
             try {
                 $entry = $this->pharEntry(new PharData($archiveFile), 'micro.sfx');
-                if ($entry !== null) {
-                    file_put_contents($saveFile, $entry->getContent());
+                if ($entry !== null && $this->writeAtomic($entry->getContent(), $tmp, $saveFile)) {
                     return;
                 }
             } catch (\Throwable $e) {
@@ -327,10 +328,31 @@ class MicroSfx
         }
         if (!is_file($saveFile)) {
             $found = $this->findFile($dir, 'micro.sfx');
-            if ($found !== null) {
+            if ($found !== null && $found !== $saveFile) {
                 rename($found, $saveFile);
             }
         }
+    }
+
+    /**
+     * 原子写入文件，先写临时文件再重命名
+     *
+     * @param string $content  文件内容
+     * @param string $tmp      临时文件路径
+     * @param string $saveFile 目标文件路径
+     * @return boolean
+     */
+    protected function writeAtomic(string $content, string $tmp, string $saveFile): bool
+    {
+        if (file_put_contents($tmp, $content) === false) {
+            @unlink($tmp);
+            return false;
+        }
+        if (!rename($tmp, $saveFile)) {
+            @unlink($tmp);
+            return false;
+        }
+        return true;
     }
 
     /**

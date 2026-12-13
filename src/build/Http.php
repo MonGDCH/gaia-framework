@@ -72,6 +72,7 @@ class Http
             curl_setopt($curl, CURLOPT_RETURNTRANSFER, false);
             curl_setopt($curl, CURLOPT_FILE, $handle);
             $result = curl_exec($curl);
+            $status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
             $error = curl_error($curl);
             curl_close($curl);
         } catch (NetWorkException $e) {
@@ -84,6 +85,11 @@ class Http
         if ($result === false) {
             @unlink($tmp);
             throw new RuntimeException('Failed to download ' . $url . ': ' . $error . static::proxyTips($proxy));
+        }
+        // 非 2xx 响应（如 404 错误页）同样视为下载失败，避免错误内容落盘
+        if ($status < 200 || $status >= 300) {
+            @unlink($tmp);
+            throw new RuntimeException('Failed to download ' . $url . ': HTTP ' . $status . static::proxyTips($proxy));
         }
         if (!is_file($tmp) || filesize($tmp) === 0) {
             @unlink($tmp);

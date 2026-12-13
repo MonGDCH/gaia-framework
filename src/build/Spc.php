@@ -263,8 +263,10 @@ class Spc
         if (!is_file($binary)) {
             return '';
         }
+        // 缓存目录可能尚未创建，以二进制所在目录作为工作目录
+        $cwd = is_dir($this->cachePath) ? $this->cachePath : dirname($binary);
         try {
-            return trim($this->run($binary, ['--version'], $this->cachePath));
+            return trim($this->run($binary, ['--version'], $cwd));
         } catch (RuntimeException $e) {
             return '';
         }
@@ -335,7 +337,12 @@ class Spc
         }
 
         $descriptors = [1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
-        $env = $this->proxy !== '' ? array_merge($_ENV, ['SPC_PROXY' => $this->proxy]) : null;
+        // 传 env 会替换整个子进程环境，需保留 PATH 等系统变量，只额外注入代理
+        $env = null;
+        if ($this->proxy !== '') {
+            $env = getenv();
+            $env['SPC_PROXY'] = $this->proxy;
+        }
         $process = proc_open(array_merge([$binary], $args), $descriptors, $pipes, $cwd, $env);
         if (!is_resource($process)) {
             throw new RuntimeException('Failed to start spc process');

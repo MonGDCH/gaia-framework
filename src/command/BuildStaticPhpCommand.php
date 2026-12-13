@@ -62,7 +62,7 @@ class BuildStaticPhpCommand extends Command
         }
         // 是否支持phar生成
         if (ini_get('phar.readonly')) {
-            return $output->error("The 'phar.readonly' is 'On', build must setting it 'Off' or exec with 'php -d phar.readonly=0 ./gaia build:sfx'");
+            return $output->error("The 'phar.readonly' is 'On', build must setting it 'Off' or exec with 'php -d phar.readonly=0 ./gaia build:staticphp'");
         }
 
         try {
@@ -112,12 +112,15 @@ class BuildStaticPhpCommand extends Command
         // 步骤一：打包 phar
         if ($skipPhar) {
             $output->write('Skipping build:phar, reusing ' . $pharFile);
+            if (!is_file($pharFile)) {
+                throw new RuntimeException('Phar archive not found: ' . $pharFile);
+            }
         } else {
             $output->write('Step 1/3: Packaging phar archive...');
             (new BuildPharCommand())->execute($input, $output);
-        }
-        if (!is_file($pharFile)) {
-            throw new RuntimeException('Phar archive not found: ' . $pharFile);
+            if (!is_file($pharFile)) {
+                throw new RuntimeException('Phar archive was not created: ' . $pharFile . ', see the error above');
+            }
         }
 
         // 步骤二：准备 micro.sfx
