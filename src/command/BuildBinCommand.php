@@ -6,6 +6,7 @@ namespace gaia\command;
 
 use Phar;
 use ZipArchive;
+use gaia\build\Bundler;
 use mon\console\Input;
 use mon\console\Output;
 use mon\console\Command;
@@ -64,13 +65,11 @@ class BuildBinCommand extends Command
         $pharFileName = config('app.phar.phar_name', 'gaia.phar');
         $binFileName = config('app.phar.bin_name', 'gaia.bin');
         $buildDir = config('app.phar.build_path', ROOT_PATH . DIRECTORY_SEPARATOR . 'build');
-        $customIni = implode(PHP_EOL, config('app.phar.custom_ini', []));
 
         $binFile = "$buildDir/$binFileName";
         $pharFile = "$buildDir/$pharFileName";
         $zipFile = "$buildDir/$microZipFileName";
         $sfxFile = "$buildDir/php$version.micro.sfx";
-        $customIniHeaderFile = "$buildDir/custominiheader.bin";
 
         // 打包
         $command = new BuildPharCommand();
@@ -144,23 +143,7 @@ class BuildBinCommand extends Command
         }
 
         // 生成二进制文件
-        file_put_contents($binFile, file_get_contents($sfxFile));
-        // 自定义INI
-        if (!empty($customIni)) {
-            if (file_exists($customIniHeaderFile)) {
-                unlink($customIniHeaderFile);
-            }
-            $f = fopen($customIniHeaderFile, 'wb');
-            fwrite($f, "\xfd\xf6\x69\xe6");
-            fwrite($f, pack('N', strlen($customIni)));
-            fwrite($f, $customIni);
-            fclose($f);
-            file_put_contents($binFile, file_get_contents($customIniHeaderFile), FILE_APPEND);
-            unlink($customIniHeaderFile);
-        }
-        file_put_contents($binFile, file_get_contents($pharFile), FILE_APPEND);
-        // 添加执行权限
-        chmod($binFile, 0755);
+        Bundler::combine($sfxFile, $pharFile, $binFile, (array) config('app.phar.custom_ini', []));
 
         return $output->block("\r\nSaved $binFileName to $binFile\r\nBuild Success!\r\n", 'success');
     }

@@ -87,5 +87,37 @@ return [
         'download_ssl'      => true,
         // build:bin 下载文件的sha256校验值，为空则不校验
         'download_hash'     => '',
+        // StaticPHP 单文件构建配置（build:staticphp 指令）
+        'staticphp'         => [
+            // 目标平台：auto(当前平台) | linux-x86_64 | linux-aarch64 | macos-aarch64 | macos-x86_64 | windows-x64
+            'target'      => 'auto',
+            // 预置组合：auto(按平台自动选择) | common | bulk | minimal | spc-max | spc-min
+            'preset'      => 'auto',
+            // 目标 PHP 主次版本，为空取当前 PHP 版本，实际产物为该版本线的最新补丁版本
+            'php_version' => '',
+            // 预构建产物下载源
+            'mirror'      => 'https://dl.static-php.dev/v3/php-bin',
+            // micro.sfx 缓存目录，留空则为 runtime/staticphp
+            'cache_path'  => '',
+            // 下载代理，如 http://127.0.0.1:7897
+            'proxy'       => '',
+            // 是否校验下载产物的 sha256
+            'verify'      => true,
+            // 产物名称，会自动追加目标平台后缀，如 gaia-linux-x86_64
+            'output_name' => 'gaia',
+        ],
+        // craft 模式配置（本地编译 PHP 与 micro.sfx），使用 --preset=craft 启用，仅支持当前平台
+        'spc'               => [
+            // spc 版本，latest 表示使用官方最新版本
+            'version'    => 'latest',
+            // spc 二进制路径，留空则自动下载到缓存目录
+            'binary'     => '',
+            // spc 下载源
+            'base_url'   => 'https://dl.static-php.dev/v3/spc-bin',
+            // 编译扩展列表，为空使用内置默认列表（含 event、opcache）
+            'extensions' => [],
+            // 源码下载并发数
+            'parallel'   => 3,
+        ],
     ],
 ];
