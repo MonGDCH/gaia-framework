@@ -11,6 +11,7 @@ use mon\util\Minifier;
 use mon\console\Input;
 use mon\console\Output;
 use mon\console\Command;
+use RecursiveCallbackFilterIterator;
 use RecursiveIteratorIterator;
 use RecursiveDirectoryIterator;
 
@@ -96,7 +97,11 @@ class BuildPharCommand extends Command
         $exclude_paths = Config::instance()->get('app.phar.exclude_paths', []);
         // 排除文件名
         $exclude_files = Config::instance()->get('app.phar.exclude_files', []);
-        // 排除的文件完整路径
+        // 自动排除以 . 开头的私有文件和目录（任意层级），避免逐个配置
+        $exclude_dot = (bool) Config::instance()->get('app.phar.exclude_dot', true);
+        // 以 . 开头但仍需打包的名称白名单
+        $allow_dot = (array) Config::instance()->get('app.phar.allow_dot', []);
+        // 构建指令等内部文件精确排除（用户侧可用 exclude_paths 写全等路径）
         $exclude_filePaths = array_merge(Config::instance()->get('app.phar.exclude_filePaths', []), [
             'vendor/mongdch/gaia-framework/src/command/BuildPharCommand.php',
             'vendor/mongdch/gaia-framework/src/command/BuildBinCommand.php',
@@ -127,8 +132,15 @@ class BuildPharCommand extends Command
         }, $obfuscate_dirs);
 
         // 遍历源码目录，处理并添加文件
-        $output->spinBegiin();
+        $output->spinBegin();
         $directory = new RecursiveDirectoryIterator(ROOT_PATH, RecursiveDirectoryIterator::SKIP_DOTS);
+        if ($exclude_dot) {
+            // 在遍历阶段直接剪枝：点目录连同子内容、点文件都不会进入 phar
+            $directory = new RecursiveCallbackFilterIterator($directory, function ($current) use ($allow_dot) {
+                $name = $current->getFilename();
+                return !(str_starts_with($name, '.') && !in_array($name, $allow_dot, true));
+            });
+        }
         $iterator = new RecursiveIteratorIterator($directory, RecursiveIteratorIterator::SELF_FIRST);
         /** @var RecursiveDirectoryIterator $iterator */
         foreach ($iterator as $item) {

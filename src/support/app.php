@@ -67,20 +67,20 @@ return [
         'bin_name'          => 'gaia.bin',
         // 签名算法
         'algorithm'         => Phar::SHA256,
-        // 基于根目录排除的目录
-        'exclude_dirs'      => ['bin', 'build', 'resource', 'public', 'runtime', '.git', '.github', '.idea', '.setting'],
-        // 排除路径
-        'exclude_paths'     => ['*/test/*', '*/tests/*', '*/example/*', '*/examples/*', '*/demo/*', '*/phpunit/*', '*/.github/*', '*/.git/*', '*/.idea/*', '*/.setting/*'],
-        // 排除文件
-        'exclude_files'     => ['composer.json', 'composer.lock', 'composer.dev.json', '.env', '.gitignore', '.DS_Store', 'LICENSE', '*.md', '*.example'],
-        // 排除文件路径
-        'exclude_filePaths' => [],
+        // 排除目录：相对项目根目录写目录名，整个子目录一起排除（如 bin 只排除根目录的 bin）
+        'exclude_dirs'      => ['bin', 'build', 'resource', 'public', 'runtime'],
+        // 排除路径：按相对路径通配，任意层级生效，* 可跨目录（如 */test/* 排除所有 test 目录的内容）
+        'exclude_paths'     => ['*/test/*', '*/tests/*', '*/example/*', '*/examples/*', '*/demo/*', '*/phpunit/*'],
+        // 排除文件：按文件名通配，任意层级生效（如 *.md 排除所有 .md 文件）
+        'exclude_files'     => ['composer.json', 'composer.lock', 'composer.dev.json', 'LICENSE', '*.md', '*.example'],
+        // 自动排除所有以 . 开头的私有文件和目录（任意层级），如 .git、.env、.idea
+        'exclude_dot'       => true,
+        // 白名单：即使以 . 开头也允许打包的名称，需带开头的点（如 ['.well-known']）
+        'allow_dot'         => [],
         // 需要混淆的目录
         'obfuscate_dirs'    => ['app', 'support', 'config'],
         // openSSL私钥文件路径
         'private_key_file'  => '',
-        // 排除的文件或目录正则
-        'exclude_pattern'   => '#^(?!.*(composer.json|/.github/|/.idea/|/.git/|/.svn/|/.setting/|/runtime/|/vendor-bin/|/build/|/bin/))(.*)$#',
         // 二进制编译运行环境自定义ini配置
         'custom_ini'        => ['memory_limit=256M'],
         // build:bin 下载微型PHP的域名
