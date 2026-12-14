@@ -392,6 +392,7 @@ php -d phar.readonly=0 ./gaia build:bin 8.3
 - 先执行 `build:phar`，再下载 `php{版本}.micro.sfx.zip` 并合并为 `build/gaia.bin`
 - 版本参数省略时使用当前 PHP 版本，最低按 8.1 处理
 - 下载域名、SSL、sha256 校验分别由 `phar.download_host`、`phar.download_ssl`、`phar.download_hash` 控制
+- `download_ssl` 为 `true` 时需要 `openssl` 扩展；设为 `false` 时走明文 HTTP。构建期 HTTPS 下载默认不校验 TLS 证书
 - 支持 `--entry`，会透传给 `build:phar` 指定入口
 - 产物同样支持 Windows 单文件多进程拆分启动
 
@@ -481,7 +482,7 @@ php -d phar.readonly=0 ./gaia build:doctor --preset=craft --fix
 - phar / 单文件运行时，`runtime` 目录需可写，且建议使用固定的绝对路径
 - `make:controller`、`make:dao` 生成的模板分别依赖 HTTP 支持（`support\http\Controller`）与 `mon\thinkORM`，未安装对应扩展包时需自行调整
 - 构建指令文件在打包时会被自动排除，因此运行态产物中不包含 `build:*` 指令
-- `phar.private_key_file` 为预留配置，当前版本未使用
+- 构建期 HTTPS 下载（`build:bin` / `build:sfx` / `build:doctor`）默认不校验 TLS 证书
 
 ## LICENSE
 

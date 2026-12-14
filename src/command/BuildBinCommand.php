@@ -84,9 +84,19 @@ class BuildBinCommand extends Command
         if (!is_file($sfxFile) && !is_file($zipFile)) {
             $output->write("\r\nDownloading PHP$version ...");
             // 建立连接
-            $scheme = ($useSsl && extension_loaded('openssl')) ? 'ssl' : 'tcp';
-            $port = $scheme === 'ssl' ? 443 : 80;
-            $client = @stream_socket_client("$scheme://$domain:$port", $errno, $errstr, 15);
+            if ($useSsl && !extension_loaded('openssl')) {
+                return $output->error('The openssl extension is required to download over https, set app.phar.download_ssl=false to allow plain http');
+            }
+            $scheme = $useSsl ? 'ssl' : 'tcp';
+            $port = $useSsl ? 443 : 80;
+            $context = stream_context_create([
+                'ssl' => [
+                    // 默认关闭 TLS 校验，避免缺少 CA 时下载失败
+                    'verify_peer'      => false,
+                    'verify_peer_name' => false,
+                ],
+            ]);
+            $client = @stream_socket_client("$scheme://$domain:$port", $errno, $errstr, 15, STREAM_CLIENT_CONNECT, $context);
             if (!$client) {
                 return $output->error("Connect to $domain failed: [$errno] $errstr");
             }
@@ -112,12 +122,17 @@ class BuildBinCommand extends Command
                     }
                 }
                 $receiveLength = strlen($bodyBuffer);
-                $percent = ceil($receiveLength * 100 / $bodyLength);
-                if ($percent != $lastPercent) {
-                    echo '[' . str_pad('', (int)$percent, '=') . '>' . str_pad('', 100 - (int)$percent) . "$percent%]";
-                    echo $percent < 100 ? "\r" : "\n";
+                if ($bodyLength > 0) {
+                    $percent = (int) ceil($receiveLength * 100 / $bodyLength);
+                    if ($percent > 100) {
+                        $percent = 100;
+                    }
+                    if ($percent != $lastPercent) {
+                        echo '[' . str_pad('', $percent, '=') . '>' . str_pad('', 100 - $percent) . "$percent%]";
+                        echo $percent < 100 ? "\r" : "\n";
+                    }
+                    $lastPercent = $percent;
                 }
-                $lastPercent = $percent;
                 if ($bodyLength && $receiveLength >= $bodyLength) {
                     file_put_contents($zipFile, $bodyBuffer);
                     // 下载内容hash校验，配置为空则不校验

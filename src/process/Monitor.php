@@ -42,6 +42,13 @@ class Monitor extends Process
     protected $lock = '';
 
     /**
+     * 是否支持 exec（文件语法校验）
+     *
+     * @var boolean
+     */
+    protected $canExec = true;
+
+    /**
      * 监听文件目录
      *
      * @var array
@@ -61,8 +68,9 @@ class Monitor extends Process
     public function __construct()
     {
         // 函数支持
-        $disable_functions = explode(',', ini_get('disable_functions'));
-        if (in_array('exec', $disable_functions, true)) {
+        $disable_functions = array_map('trim', explode(',', (string) ini_get('disable_functions')));
+        $this->canExec = function_exists('exec') && !in_array('exec', $disable_functions, true);
+        if (!$this->canExec) {
             echo "\nMonitor file change turned off because exec() has been disabled by disable_functions setting in " . PHP_CONFIG_FILE_PATH . "/php.ini\n";
         }
         // 扩展支持，linux环境的文件重载信号与内存监控依赖posix扩展
@@ -130,7 +138,7 @@ class Monitor extends Process
     public function onWorkerStart(Worker $worker)
     {
         // 监听文件更新
-        if (!Worker::$daemonize) {
+        if ($this->canExec && !Worker::$daemonize) {
             Timer::add(1, function () {
                 $this->checkAllFilesChange();
             });
@@ -149,7 +157,7 @@ class Monitor extends Process
      */
     public function checkAllFilesChange(): bool
     {
-        if (static::isPaused()) {
+        if (!$this->canExec || static::isPaused()) {
             return false;
         }
         foreach ($this->paths as $path) {
@@ -193,10 +201,12 @@ class Monitor extends Process
             // 校验修改时间
             if ($last_mtime < $file->getMTime() && in_array($file->getExtension(), $this->exts, true)) {
                 $var = 0;
-                exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($file->getPathname()), $out, $var);
-                if ($var) {
-                    $last_mtime = $file->getMTime();
-                    continue;
+                if ($this->canExec) {
+                    exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($file->getPathname()), $out, $var);
+                    if ($var) {
+                        $last_mtime = $file->getMTime();
+                        continue;
+                    }
                 }
                 $last_mtime = $file->getMTime();
                 echo $file->getPathname() . " update and reload\n";

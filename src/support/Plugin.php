@@ -58,16 +58,20 @@ class Plugin
      */
     public static function register()
     {
-        // 插件路径
-        $namespane = '\\support\\';
-        // 加载插件
-        $plugins = glob(SUPPORT_PATH . '/**/Bootstrap.php') ?: [];
-        foreach ($plugins as $plugin) {
-            // 插件路径
-            $plugin_path = dirname($plugin);
-            // 插件名
-            $plugin_name = basename($plugin_path);
-            $className = $namespane . $plugin_name . '\\Bootstrap';
+        // 扫描 support 一级目录，兼容 phar:// 路径（glob 对 phar 流支持不完整）
+        $dirs = @scandir(SUPPORT_PATH);
+        if (!is_array($dirs)) {
+            return;
+        }
+        foreach ($dirs as $plugin_name) {
+            if ($plugin_name === '.' || $plugin_name === '..') {
+                continue;
+            }
+            $bootstrap = SUPPORT_PATH . '/' . $plugin_name . '/Bootstrap.php';
+            if (!is_file($bootstrap)) {
+                continue;
+            }
+            $className = '\\support\\' . $plugin_name . '\\Bootstrap';
             if (!class_exists($className) || !is_subclass_of($className, PluginInterface::class)) {
                 // 跳过非插件目录
                 continue;

@@ -85,26 +85,37 @@ class Gaia
      * @param boolean $monitor  是否启动监听进程
      * @return void
      */
-    public function run(string $path = '', string $namespace = '\process', bool $monitor = true)
+    public function run(string $path = '', string $namespace = 'app\\process', bool $monitor = true)
     {
         // 加载进程
         $path = empty($path) ? (defined('PROCESS_PATH') ? PROCESS_PATH : './process') : $path;
+        $path = rtrim(str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $path), DIRECTORY_SEPARATOR);
         $process = [];
+        if (!is_dir($path)) {
+            throw new InvalidArgumentException('Process path not found: ' . $path);
+        }
+
         $dir_iterator = new RecursiveDirectoryIterator($path, RecursiveDirectoryIterator::SKIP_DOTS | RecursiveDirectoryIterator::FOLLOW_SYMLINKS);
         $iterator = new RecursiveIteratorIterator($dir_iterator);
         /** @var RecursiveDirectoryIterator $iterator */
         foreach ($iterator as $file) {
-            // 获取进程对象名
-            $dirname = dirname(str_replace($path, '', $file->getPathname()));
-            $beforName = str_replace(DIRECTORY_SEPARATOR, '\\', $dirname);
-            $beforNamespace = $beforName == '\\' ? '' : $beforName;
+            if (!$file->isFile() || strtolower($file->getExtension()) !== 'php') {
+                continue;
+            }
+
+            // 获取相对目录与命名空间
+            $pathname = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $file->getPathname());
+            $relative = ltrim(str_replace($path, '', $pathname), DIRECTORY_SEPARATOR);
+            $dirname = dirname($relative);
+            $beforNamespace = ($dirname === '.' || $dirname === '') ? '' : '\\' . str_replace(DIRECTORY_SEPARATOR, '\\', $dirname);
             $className = $namespace . $beforNamespace . '\\' . $file->getBasename('.php');
             if (!is_subclass_of($className, ProcessInterface::class)) {
                 continue;
             }
+
             // 获取进程名
-            $name = str_replace(DIRECTORY_SEPARATOR, '.', $iterator->getSubPath()) . '.' . $file->getBasename('.php');
-            $name = strtolower(ltrim($name, '.'));
+            $name = ($dirname === '.' || $dirname === '') ? '' : str_replace(DIRECTORY_SEPARATOR, '.', $dirname) . '.';
+            $name = strtolower($name . $file->getBasename('.php'));
             $process[$name] = $className;
         }
 
@@ -298,11 +309,17 @@ class Gaia
         $resource = $this->open_process($files);
         // windows环境需要重新创建监听服务
         $monitor = new Monitor();
-        // 监听重新加载程序
+        // 监听子进程状态与文件变更
         while (1) {
             sleep(1);
+            $status = proc_get_status($resource);
+            // 子进程退出，重新拉起
+            if (!$status['running']) {
+                proc_close($resource);
+                $resource = $this->open_process($files);
+                continue;
+            }
             if ($monitor->checkAllFilesChange()) {
-                $status = proc_get_status($resource);
                 $pid = $status['pid'];
                 shell_exec("taskkill /F /T /PID $pid");
                 proc_close($resource);
@@ -446,6 +463,9 @@ if (is_callable('opcache_reset')) {
 
 // Gaia初始化
 \gaia\App::initialize('$app');
+
+// 初始化 workerman 全局配置
+\gaia\App::initWorker(\mon\env\Config::instance()->get('app.worker', []), '$app');
 
 // Gaia插件注册
 \support\Plugin::register();

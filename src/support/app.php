@@ -79,8 +79,6 @@ return [
         'allow_dot'         => [],
         // 需要混淆的目录
         'obfuscate_dirs'    => ['app', 'support', 'config'],
-        // openSSL私钥文件路径
-        'private_key_file'  => '',
         // 二进制编译运行环境自定义ini配置
         'custom_ini'        => ['memory_limit=256M'],
         // build:bin 下载微型PHP的域名

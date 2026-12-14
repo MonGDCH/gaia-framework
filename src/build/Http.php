@@ -33,6 +33,9 @@ class Http
             if ($proxy !== '') {
                 curl_setopt($curl, CURLOPT_PROXY, $proxy);
             }
+            // 默认关闭 TLS 校验，避免缺少 CA 时下载失败
+            curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, false);
+            curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, 0);
             $content = curl_exec($curl);
             $status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
             $error = curl_error($curl);
@@ -69,6 +72,9 @@ class Http
             if ($proxy !== '') {
                 curl_setopt($curl, CURLOPT_PROXY, $proxy);
             }
+            // 默认关闭 TLS 校验，避免缺少 CA 时下载失败
+            curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, false);
+            curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, 0);
             curl_setopt($curl, CURLOPT_RETURNTRANSFER, false);
             curl_setopt($curl, CURLOPT_FILE, $handle);
             $result = curl_exec($curl);
