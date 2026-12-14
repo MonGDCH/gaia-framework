@@ -4,23 +4,23 @@ declare(strict_types=1);
 
 namespace gaia\command;
 
-use FilesystemIterator;
-use RuntimeException;
-use gaia\build\Http;
-use gaia\build\Spc;
-use gaia\build\Platform;
-use gaia\build\MicroSfx;
 use mon\env\Config;
+use gaia\build\Spc;
+use gaia\build\Http;
+use RuntimeException;
 use mon\console\Input;
+use FilesystemIterator;
 use mon\console\Output;
 use mon\console\Command;
+use gaia\build\Platform;
+use gaia\build\MicroSfx;
 use RecursiveIteratorIterator;
 use RecursiveDirectoryIterator;
 
 /**
  * 构建环境体检
  *
- * 检查 phar 打包、StaticPHP 单文件构建所需的环境、目录权限、
+ * 检查 phar 打包、SFX 单文件构建所需的环境、目录权限、
  * 下载源连通性以及目标平台产物是否可用。
  *
  * @author Mon <985558837@qq.com>
@@ -73,7 +73,7 @@ class BuildDoctorCommand extends Command
     public function execute(Input $input, Output $output): int
     {
         $pharConfig = (array) Config::instance()->get('app.phar', []);
-        $sfxConfig = (array) ($pharConfig['staticphp'] ?? []);
+        $sfxConfig = (array) ($pharConfig['sfx'] ?? []);
 
         $target = Platform::resolveTarget((string) ($input->getLopt('target', '') ?: ($sfxConfig['target'] ?? 'auto')));
         $preset = Platform::resolvePreset((string) ($input->getLopt('preset', '') ?: ($sfxConfig['preset'] ?? 'auto')), $target);
@@ -112,7 +112,7 @@ class BuildDoctorCommand extends Command
         $this->line($output, extension_loaded('event') ? 'OK' : 'INFO', 'event extension', extension_loaded('event') ? 'loaded' : 'not loaded, workerman will use the select loop');
         $this->line($output, extension_loaded('opcache') ? 'OK' : 'INFO', 'opcache extension', extension_loaded('opcache') ? 'loaded' : 'not loaded, "common" preset does not ship opcache either');
 
-        $this->section($output, 'StaticPHP');
+        $this->section($output, 'SFX');
         $this->line($output, 'INFO', 'Plan', 'target ' . $target . ', preset ' . $preset . ', php ' . ($phpVersion !== '' ? $phpVersion : PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION));
         if ($proxy !== '') {
             $this->line($output, 'INFO', 'Proxy', $proxy);

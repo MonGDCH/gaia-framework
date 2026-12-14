@@ -11,9 +11,9 @@ use mon\util\Minifier;
 use mon\console\Input;
 use mon\console\Output;
 use mon\console\Command;
-use RecursiveCallbackFilterIterator;
 use RecursiveIteratorIterator;
 use RecursiveDirectoryIterator;
+use RecursiveCallbackFilterIterator;
 
 /**
  * 生成Phar包
@@ -105,7 +105,7 @@ class BuildPharCommand extends Command
         $exclude_filePaths = array_merge(Config::instance()->get('app.phar.exclude_filePaths', []), [
             'vendor/mongdch/gaia-framework/src/command/BuildPharCommand.php',
             'vendor/mongdch/gaia-framework/src/command/BuildBinCommand.php',
-            'vendor/mongdch/gaia-framework/src/command/BuildStaticPhpCommand.php',
+            'vendor/mongdch/gaia-framework/src/command/BuildSfxCommand.php',
             'vendor/mongdch/gaia-framework/src/command/BuildDoctorCommand.php',
             'vendor/mongdch/gaia-framework/src/command/MakeBinCommand.php',
             'vendor/mongdch/gaia-framework/src/command/MakeCmdCommand.php',

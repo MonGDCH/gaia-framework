@@ -6,8 +6,8 @@ namespace gaia\command;
 
 use Phar;
 use ZipArchive;
-use gaia\build\Bundler;
 use mon\console\Input;
+use gaia\build\Bundler;
 use mon\console\Output;
 use mon\console\Command;
 

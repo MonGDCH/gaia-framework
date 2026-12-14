@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace gaia\build;
 
-use RuntimeException;
 use PharData;
-use PharFileInfo;
 use ZipArchive;
+use PharFileInfo;
+use RuntimeException;
 use FilesystemIterator;
 use RecursiveIteratorIterator;
 use RecursiveDirectoryIterator;
@@ -84,11 +84,36 @@ class MicroSfx
      */
     public function ensure(string $preset, string $target, string $phpVersion = '', bool $force = false, ?callable $log = null): array
     {
+        // 缓存目录只依赖 PHP 主次版本，无需请求元数据即可定位
+        $minor = $this->resolveMinor($phpVersion);
+        $dir = $this->cachePath . '/' . $preset . '/' . $target . '/php-' . $minor;
+        $microSfx = $dir . '/micro.sfx';
+
+        if (!$force && is_file($microSfx) && filesize($microSfx) > 0) {
+            // 命中缓存时读取本地 meta.json，避免每次构建都请求网络
+            $meta = $this->readMeta($dir . '/meta.json');
+            if ($meta !== [] && ($meta['preset'] ?? $preset) === $preset && ($meta['target'] ?? $target) === $target) {
+                return [
+                    'path'   => $microSfx,
+                    'file'   => (string) ($meta['file'] ?? ''),
+                    'sha256' => (string) ($meta['sha256'] ?? ''),
+                    'php'    => (string) ($meta['php'] ?? ''),
+                    'minor'  => $minor,
+                    'preset' => $preset,
+                    'target' => $target,
+                    'cached' => true,
+                ];
+            }
+        }
+
+        // 无缓存或缺少本地元数据时才请求远端元数据
         $artifact = $this->resolveArtifact($preset, $target, $phpVersion);
         $dir = $this->cachePath . '/' . $preset . '/' . $target . '/php-' . $artifact['minor'];
         $microSfx = $dir . '/micro.sfx';
 
         if (!$force && is_file($microSfx) && filesize($microSfx) > 0) {
+            // 旧缓存缺少 meta.json 时补写，后续构建即可完全离线
+            $this->writeMeta($dir, $preset, $target, $artifact);
             return [
                 'path'   => $microSfx,
                 'file'   => $artifact['file'],
@@ -144,15 +169,7 @@ class MicroSfx
         }
 
         // 记录缓存信息，便于排查
-        file_put_contents($dir . '/meta.json', json_encode([
-            'preset'  => $preset,
-            'target'  => $target,
-            'php'     => $artifact['php'],
-            'file'    => $artifact['file'],
-            'sha256'  => $artifact['sha256'],
-            'mirror'  => $this->mirror,
-            'built_at' => gmdate('c'),
-        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+        $this->writeMeta($dir, $preset, $target, $artifact);
 
         return [
             'path'   => $microSfx,
@@ -246,6 +263,62 @@ class MicroSfx
     }
 
     /**
+     * 解析 PHP 主次版本号，用于定位缓存目录，无需请求网络
+     *
+     * @param string $phpVersion 目标 PHP 版本，空则取当前 PHP 版本
+     * @return string
+     */
+    protected function resolveMinor(string $phpVersion): string
+    {
+        $version = trim($phpVersion);
+        if ($version === '') {
+            return PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
+        }
+        // 仅取主次版本，实际产物为该版本线的最新补丁版本
+        if (preg_match('/^(\d+\.\d+)/', $version, $match)) {
+            return $match[1];
+        }
+        return $version;
+    }
+
+    /**
+     * 读取本地缓存的元数据
+     *
+     * @param string $file meta.json 路径
+     * @return array
+     */
+    protected function readMeta(string $file): array
+    {
+        if (!is_file($file)) {
+            return [];
+        }
+        $data = json_decode((string) file_get_contents($file), true);
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * 写入本地缓存的元数据
+     *
+     * @param string $dir      缓存目录
+     * @param string $preset   预置组合
+     * @param string $target   目标平台
+     * @param array  $artifact 产物信息
+     * @return void
+     */
+    protected function writeMeta(string $dir, string $preset, string $target, array $artifact): void
+    {
+        @file_put_contents($dir . '/meta.json', json_encode([
+            'preset'   => $preset,
+            'target'   => $target,
+            'php'      => $artifact['php'],
+            'file'     => $artifact['file'],
+            'sha256'   => $artifact['sha256'],
+            'mirror'   => $this->mirror,
+            'built_at' => gmdate('c'),
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+    }
+
+    /**
      * 加载指定预置组合、PHP 版本的元数据
      *
      * @param string $preset     预置组合
@@ -260,14 +333,8 @@ class MicroSfx
         }
 
         $latest = $versions['latest'];
-        $version = trim($phpVersion);
-        if ($version === '') {
-            $version = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
-        }
         // 仅取主次版本，实际产物为该版本线的最新补丁版本
-        if (preg_match('/^(\d+\.\d+)/', $version, $match)) {
-            $version = $match[1];
-        }
+        $version = $this->resolveMinor($phpVersion);
         if (!isset($latest[$version])) {
             throw new RuntimeException('Preset ' . $preset . ' does not provide PHP ' . $version . ', available: ' . implode(', ', array_keys($latest)));
         }

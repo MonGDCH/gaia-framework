@@ -5,40 +5,41 @@ declare(strict_types=1);
 namespace gaia\command;
 
 use Phar;
-use Throwable;
 use gaia\App;
-use gaia\build\Bundler;
+use Throwable;
 use gaia\build\Spc;
-use gaia\build\Platform;
-use gaia\build\MicroSfx;
 use mon\env\Config;
+use RuntimeException;
 use mon\console\Input;
 use mon\console\Output;
+use gaia\build\Bundler;
+use gaia\build\Platform;
+use gaia\build\MicroSfx;
 use mon\console\Command;
-use RuntimeException;
+
 /**
- * 基于 StaticPHP 构建单文件可执行程序
+ * 基于 StaticPHP 构建 SFX 单文件可执行程序
  *
  * 流程：打包 phar -> 获取目标平台预构建 micro.sfx -> 合并为单文件产物
  *
  * @author Mon <985558837@qq.com>
  * @version 1.0.0
  */
-class BuildStaticPhpCommand extends Command
+class BuildSfxCommand extends Command
 {
     /**
      * 指令名
      *
      * @var string
      */
-    protected static $defaultName = 'build:staticphp';
+    protected static $defaultName = 'build:sfx';
 
     /**
      * 指令描述
      *
      * @var string
      */
-    protected static $defaultDescription = 'Build a dependency-free single-file binary with StaticPHP';
+    protected static $defaultDescription = 'Build a dependency-free single-file SFX binary with StaticPHP';
 
     /**
      * 指令分组
@@ -62,7 +63,7 @@ class BuildStaticPhpCommand extends Command
         }
         // 是否支持phar生成
         if (ini_get('phar.readonly')) {
-            return $output->error("The 'phar.readonly' is 'On', build must setting it 'Off' or exec with 'php -d phar.readonly=0 ./gaia build:staticphp'");
+            return $output->error("The 'phar.readonly' is 'On', build must setting it 'Off' or exec with 'php -d phar.readonly=0 ./gaia build:sfx'");
         }
 
         try {
@@ -83,7 +84,7 @@ class BuildStaticPhpCommand extends Command
     {
         // 读取配置
         $pharConfig = (array) Config::instance()->get('app.phar', []);
-        $sfxConfig = (array) ($pharConfig['staticphp'] ?? []);
+        $sfxConfig = (array) ($pharConfig['sfx'] ?? []);
 
         // 指令参数优先于配置
         $args = $input->getArgs();
@@ -143,6 +144,11 @@ class BuildStaticPhpCommand extends Command
                 $output->write('Skipped Unix-only extensions on Windows: ' . implode(', ', $skipped));
             }
             $craftPhp = $phpVersion !== '' ? $phpVersion : PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
+            // 额外依赖库，如 gd 需要 freetype 才能使用 imagettftext
+            $packages = Spc::resolvePackages((array) ($spcConfig['packages'] ?? []), (string) $input->getLopt('packages', ''));
+            if (!empty($packages)) {
+                $output->write('Extra packages: ' . implode(',', $packages));
+            }
             $spc = new Spc(
                 $cachePath,
                 (string) ($spcConfig['base_url'] ?? ''),
@@ -150,7 +156,8 @@ class BuildStaticPhpCommand extends Command
                 (string) ($spcConfig['version'] ?? 'latest'),
                 (string) ($input->getLopt('spc-bin', '') ?: ($spcConfig['binary'] ?? '')),
                 (array) ($spcConfig['sapi'] ?? ['micro']),
-                !((bool) $input->getLopt('no-download-spc', false))
+                !((bool) $input->getLopt('no-download-spc', false)),
+                $packages
             );
             $microSfxPath = $spc->craft($craftPhp, $extensions, (int) ($spcConfig['parallel'] ?? 3), $log, $force);
             $spcVersion = $spc->version();

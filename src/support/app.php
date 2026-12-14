@@ -89,8 +89,8 @@ return [
         'download_ssl'      => true,
         // build:bin 下载文件的sha256校验值，为空则不校验
         'download_hash'     => '',
-        // StaticPHP 单文件构建配置（build:staticphp 指令）
-        'staticphp'         => [
+        // SFX 单文件构建配置（build:sfx 指令）
+        'sfx'               => [
             // 目标平台：auto(当前平台) | linux-x86_64 | linux-aarch64 | macos-aarch64 | macos-x86_64 | windows-x64
             'target'      => 'auto',
             // 预置组合：auto(按平台自动选择) | common | bulk | minimal | spc-max | spc-min
@@ -118,6 +118,8 @@ return [
             'base_url'   => 'https://dl.static-php.dev/v3/spc-bin',
             // 编译扩展列表，为空使用内置默认列表（含 event、opcache）
             'extensions' => [],
+            // 额外编译的依赖库，如 gd 需要 freetype 才能使用 imagettftext
+            'packages'   => [],
             // 编译的 SAPI 列表
             'sapi'       => ['micro'],
             // 源码下载并发数

@@ -106,7 +106,7 @@ class Http
      */
     protected static function proxyTips(string $proxy): string
     {
-        return $proxy === '' ? ', if behind a firewall, configure app.phar.staticphp.proxy' : '';
+        return $proxy === '' ? ', if behind a firewall, configure app.phar.sfx.proxy' : '';
     }
 
     /**
