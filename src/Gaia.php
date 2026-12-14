@@ -465,7 +465,7 @@ if (is_callable('opcache_reset')) {
 \gaia\App::initialize('$app');
 
 // 初始化 workerman 全局配置
-\gaia\App::initWorker(\mon\env\Config::instance()->get('app.worker', []), '$app');
+\gaia\App::initWorker(\mon\\env\Config::instance()->get('app.worker', []), '$app');
 
 // Gaia插件注册
 \support\Plugin::register();
