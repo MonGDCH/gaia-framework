@@ -252,11 +252,11 @@ php -d phar.readonly=0 ./gaia build:staticphp --preset=craft --extensions=curl,o
 php -d phar.readonly=0 ./gaia build:staticphp --target=windows-x64 --entry=bin/http.php
 ```
 
-`bin/` 默认不参与打包，指定入口时会把该入口文件单独写入 phar，无需调整 `exclude_dirs`。单文件形态在 Windows 下由 workerman 原生单进程模式运行，注册多个进程时 workerman 会打印 `multi workers init in one php file are not support` 并**只运行第一个**；需要全部进程请改用 Linux/macOS 部署，或拆分为多个单入口产物。
+`bin/` 默认不参与打包，指定入口时会把该入口文件单独写入 phar，无需调整 `exclude_dirs`。workerman 在 Windows 下无法在单个进程内运行多个 worker，框架会为每个进程启动一个自身实例并由主进程统一托管，因此单文件形态注册多个进程也能全部启动；但同一 worker 的 `count` 多进程与 `-d` 守护模式仍不支持。
 
 ### Windows 目标
 
-`--target=windows-x64` 会自动映射到官方元数据中的 `win` 目标（压缩包为 `-micro-win.zip`），`--preset=auto` 在 Windows 目标下取 `spc-max`。craft 模式在 Windows 上会自动剔除 Unix 专属扩展（`pcntl`、`posix`、`event`、`uv`、`swow`、`swoole`、`readline`）并打印被剔除项。Windows 产物为单进程前台运行，不支持 `-d` 守护与多进程。
+`--target=windows-x64` 会自动映射到官方元数据中的 `win` 目标（压缩包为 `-micro-win.zip`），`--preset=auto` 在 Windows 目标下取 `spc-max`。craft 模式在 Windows 上会自动剔除 Unix 专属扩展（`pcntl`、`posix`、`event`、`uv`、`swow`、`swoole`、`readline`）并打印被剔除项。Windows 产物为前台运行，不支持 `-d` 守护模式与同一 worker 的 `count` 多进程；多个进程定义会由框架拆分为多个自身实例启动。
 
 ## 目录结构（应用项目）
 

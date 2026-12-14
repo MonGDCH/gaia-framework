@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace gaia;
 
+use Phar;
 use Throwable;
 use mon\env\Env;
 use mon\util\OS;
@@ -123,8 +124,44 @@ class Gaia
         $dirName = $dirName ?: App::name();
         // phar / 单文件环境下代码已打包，无需文件监听进程
         $monitor = $monitor && !defined('IN_PHAR');
+        // Windows 单文件环境：workerman 单个进程只能运行一个 worker
+        $singleFileWindows = OS::isWindows() && defined('IN_PHAR');
+        // 子进程通过环境变量标记，只启动指定的单个进程
+        $selected = $singleFileWindows ? getenv('GAIA_PROCESS_NAME') : false;
+
+        if ($singleFileWindows && is_string($selected) && $selected !== '') {
+            if (!isset($process[$selected])) {
+                throw new InvalidArgumentException('Process: ' . $selected . ' not found');
+            }
+            $className = $process[$selected];
+            if (!is_subclass_of($className, ProcessInterface::class)) {
+                throw new InvalidArgumentException('Process: ' . $className . ' must be subclass of ' . ProcessInterface::class);
+            }
+            $this->bootstrap($selected, $className::getProcessConfig(), $className);
+            Worker::runAll();
+            return;
+        }
+
         // 应用运行钩子
         Event::instance()->trigger('app_run');
+
+        // Windows 单文件环境：多进程改为启动多个自身实例，单进程直接原生运行
+        if ($singleFileWindows) {
+            if (count($process) > 1) {
+                $this->runSingleFileForWindows($process);
+                return;
+            }
+            foreach ($process as $name => $className) {
+                /** @var string $className */
+                if (!is_subclass_of($className, ProcessInterface::class)) {
+                    throw new InvalidArgumentException('Process: ' . $className . ' must be subclass of ' . ProcessInterface::class);
+                }
+                $this->bootstrap(strval($name), $className::getProcessConfig(), $className);
+            }
+            Worker::runAll();
+            return;
+        }
+
         // 加载进程
         $process_files = [];
         foreach ($process as $name => $className) {
@@ -138,8 +175,8 @@ class Gaia
             // 获取进程配置
             $config = $className::getProcessConfig();
             // 运行
-            if (!OS::isWindows() || defined('IN_PHAR')) {
-                // linux环境、单文件环境，交由 workerman 原生方式运行
+            if (!OS::isWindows()) {
+                // linux环境，交由 workerman 原生方式运行
                 $this->bootstrap($name, $config, $className);
             } else {
                 // windows环境
@@ -150,8 +187,8 @@ class Gaia
 
         // 非phar环境，运行内置monitor进程，启动进程
         $name = 'monitor';
-        if (!OS::isWindows() || defined('IN_PHAR')) {
-            // linux环境、单文件环境
+        if (!OS::isWindows()) {
+            // linux环境
             if ($monitor) {
                 $this->bootstrap($name, Monitor::getProcessConfig(), Monitor::class);
             }
@@ -163,6 +200,91 @@ class Gaia
             }
             $this->runWin($process_files);
         }
+    }
+
+    /**
+     * Windows 单文件环境启动多进程
+     * workerman 在 Windows 下单个进程只能运行一个 worker，这里为每个进程启动一个自身实例，由主进程统一管理
+     *
+     * @param array $process
+     * @return void
+     */
+    protected function runSingleFileForWindows(array $process)
+    {
+        $command = $this->buildSingleFileCommand();
+        // 透传原始命令行参数，保持启动的指令一致
+        $argv = $_SERVER['argv'] ?? ($GLOBALS['argv'] ?? []);
+        array_shift($argv);
+
+        $children = [];
+        foreach ($process as $name => $className) {
+            /** @var string $className */
+            if (!is_subclass_of($className, ProcessInterface::class)) {
+                throw new InvalidArgumentException('Process: ' . $className . ' must be subclass of ' . ProcessInterface::class);
+            }
+
+            $env = getenv();
+            $env = is_array($env) ? $env : [];
+            $env['GAIA_PROCESS_NAME'] = strval($name);
+
+            $cmd = $command;
+            foreach ($argv as $arg) {
+                $cmd .= ' "' . str_replace('"', '\\"', strval($arg)) . '"';
+            }
+
+            $resource = proc_open($cmd, [STDIN, STDOUT, STDOUT], $pipes, null, $env, ['bypass_shell' => true]);
+            if (!is_resource($resource)) {
+                exit("Can not execute $cmd\r\n");
+            }
+            $children[strval($name)] = $resource;
+        }
+
+        // 主进程退出时一并结束子进程
+        register_shutdown_function(function () use (&$children) {
+            foreach ($children as $resource) {
+                $status = proc_get_status($resource);
+                if ($status['running']) {
+                    @proc_terminate($resource, 9);
+                }
+            }
+        });
+
+        // 主进程保持运行，任一子进程退出则结束全部
+        while (true) {
+            sleep(1);
+            foreach ($children as $resource) {
+                $status = proc_get_status($resource);
+                if (!$status['running']) {
+                    $code = intval($status['exitcode']);
+                    exit($code > 0 ? $code : 0);
+                }
+            }
+        }
+    }
+
+    /**
+     * 构建重新启动自身的命令
+     * micro.sfx 单文件下 PHP_BINARY 为空，argv[0] 才是可执行文件；phar 则由 php 解释器执行
+     *
+     * @return string
+     */
+    protected function buildSingleFileCommand(): string
+    {
+        $argv = $_SERVER['argv'] ?? ($GLOBALS['argv'] ?? []);
+        $self = isset($argv[0]) ? strval($argv[0]) : '';
+
+        // micro.sfx 单文件，直接执行自身
+        if (PHP_SAPI === 'micro' || PHP_BINARY === '') {
+            return '"' . $self . '"';
+        }
+
+        // phar 由 php 解释器执行，需要带上 phar 文件路径
+        $script = Phar::running(false) ?: $self;
+        $command = '"' . PHP_BINARY . '"';
+        if ($script !== '') {
+            $command .= ' "' . $script . '"';
+        }
+        return $command;
     }
 
     /**
